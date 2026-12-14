@@ -32,8 +32,8 @@ class BaselineConfig:
 
     # Experimental EAR & adaptive calibration settings (R04: not universal thresholds)
     ear_threshold_default: float = 0.23
-    ear_hysteresis_margin: float = 0.02
-    ear_calibration_multiplier: float = 0.75
+    ear_hysteresis_margin: float = 0.015
+    ear_calibration_multiplier: float = 0.70
     calibration_duration_sec: float = 3.0
     calibration_max_duration_sec: float = 10.0
     calibration_min_samples: int = 25

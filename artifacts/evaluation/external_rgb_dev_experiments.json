@@ -1,0 +1,1288 @@
+{
+  "evaluated_utc": "2026-12-14T19:12:12Z",
+  "split_used": "dev_only",
+  "split_verification": {
+    "dev_subjects": [
+      "EB8_S1",
+      "EB8_S2",
+      "TF_S1"
+    ],
+    "test_subjects": [
+      "EB8_S3",
+      "EB8_S4"
+    ],
+    "subject_overlap": [],
+    "disjoint_ok": true,
+    "dev_videos": [
+      "eb8_s1_vid1",
+      "eb8_s1_vid2",
+      "eb8_s2_vid3",
+      "eb8_s2_vid4",
+      "tf_s1_talking"
+    ],
+    "test_videos": [
+      "eb8_s3_vid8",
+      "eb8_s3_vid9",
+      "eb8_s4_vid10",
+      "eb8_s4_vid11_glasses"
+    ]
+  },
+  "frozen_svm_sha256": "db0c26d84066fb596d2fc1bd28a849b31c27937d29279ab20f3a3650d5b136b5",
+  "coverage_limitations": {
+    "covered": [
+      "Continuous RGB eye state (OPEN vs CLOSED vs explicit UNKNOWN)",
+      "Short/normal/incomplete blinks (283 blinks in Dev across 3 subjects)",
+      "Natural talking, facial mimics, indoor lighting, 25 FPS & 30 FPS streams",
+      "False alarm rate per minute & Sticky CLOSED measurement"
+    ],
+    "not_covered_by_external_rgb": [
+      "Prolonged eye closure >= 1.2s (L1/L2/L3 drowsiness recall; max C duration in Eyeblink8+TalkingFace is 0.80s)",
+      "Explicit ground-truth labels for yawn, squint, or head-pose distraction",
+      "Glasses in Dev (glasses video eb8_s4_vid11_glasses is held out in Locked Test)"
+    ]
+  },
+  "video_extraction_latency": {
+    "eb8_s1_vid1": {
+      "mediapipe_med": 11.652,
+      "mediapipe_p95": 13.515,
+      "roi_r0_med": 0.519,
+      "svm_r0_med": 2.508
+    },
+    "eb8_s1_vid2": {
+      "mediapipe_med": 11.676,
+      "mediapipe_p95": 13.518,
+      "roi_r0_med": 0.528,
+      "svm_r0_med": 2.526
+    },
+    "eb8_s2_vid3": {
+      "mediapipe_med": 11.603,
+      "mediapipe_p95": 13.446,
+      "roi_r0_med": 0.488,
+      "svm_r0_med": 2.458
+    },
+    "eb8_s2_vid4": {
+      "mediapipe_med": 11.532,
+      "mediapipe_p95": 13.437,
+      "roi_r0_med": 0.489,
+      "svm_r0_med": 2.464
+    },
+    "tf_s1_talking": {
+      "mediapipe_med": 10.863,
+      "mediapipe_p95": 14.713,
+      "roi_r0_med": 0.526,
+      "svm_r0_med": 2.102
+    }
+  },
+  "method_a_ear_candidates": [
+    {
+      "candidate": "A0_baseline_upper70_m75_h020_b25",
+      "params": {
+        "calibration_mode": "upper70",
+        "multiplier": 0.75,
+        "hysteresis": 0.02,
+        "blink_min_sec": 0.025
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9359,
+        "accuracy_penalizing_unknown": 0.9359,
+        "closed_precision": 0.2931,
+        "closed_recall": 0.9975,
+        "closed_f1": 0.4531,
+        "open_precision": 0.9999,
+        "open_recall": 0.9342,
+        "open_f1": 0.966,
+        "macro_f1_on_covered": 0.7096,
+        "closed_fnr": 0.0025,
+        "open_fpr": 0.0658,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1183,
+          "FP_open_as_closed": 2853,
+          "TN_open_as_open": 40525,
+          "FN_closed_as_open": 3,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 220,
+        "count_error_vs_all": -63,
+        "complete_blink_recall": 0.7434,
+        "all_blink_recall": 0.735,
+        "all_blink_precision": 0.9455,
+        "all_blink_f1": 0.8271
+      },
+      "false_l1_episodes_total": 40,
+      "false_alarms_per_minute": 1.513,
+      "sticky_closed_frames_ge_0p6s": 1992,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2794,
+          "cal_thr": 0.2096,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0619,
+          "macro_f1": 0.5817,
+          "blink_comp_recall": 0.8611,
+          "blink_all_precision": 0.8,
+          "pred_blinks": 40,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 9,
+          "sticky_closed_frames": 668
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3326,
+          "cal_thr": 0.2494,
+          "closed_recall": 1.0,
+          "open_fpr": 0.1467,
+          "macro_f1": 0.6925,
+          "blink_comp_recall": 0.4483,
+          "blink_all_precision": 0.975,
+          "pred_blinks": 40,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 25,
+          "sticky_closed_frames": 1083
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2791,
+          "cal_thr": 0.2093,
+          "closed_recall": 0.988,
+          "open_fpr": 0.0288,
+          "macro_f1": 0.7754,
+          "blink_comp_recall": 0.8868,
+          "blink_all_precision": 0.9649,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 96
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.259,
+          "cal_thr": 0.1942,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0251,
+          "macro_f1": 0.8185,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 26,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 103
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2639,
+          "cal_thr": 0.1979,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0146,
+          "macro_f1": 0.9087,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 0.9825,
+          "pred_blinks": 57,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 42
+        }
+      ]
+    },
+    {
+      "candidate": "A0b_ablation_blink50ms",
+      "params": {
+        "calibration_mode": "upper70",
+        "multiplier": 0.75,
+        "hysteresis": 0.02,
+        "blink_min_sec": 0.05
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9359,
+        "accuracy_penalizing_unknown": 0.9359,
+        "closed_precision": 0.2931,
+        "closed_recall": 0.9975,
+        "closed_f1": 0.4531,
+        "open_precision": 0.9999,
+        "open_recall": 0.9342,
+        "open_f1": 0.966,
+        "macro_f1_on_covered": 0.7096,
+        "closed_fnr": 0.0025,
+        "open_fpr": 0.0658,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1183,
+          "FP_open_as_closed": 2853,
+          "TN_open_as_open": 40525,
+          "FN_closed_as_open": 3,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 220,
+        "count_error_vs_all": -63,
+        "complete_blink_recall": 0.7434,
+        "all_blink_recall": 0.735,
+        "all_blink_precision": 0.9455,
+        "all_blink_f1": 0.8271
+      },
+      "false_l1_episodes_total": 40,
+      "false_alarms_per_minute": 1.513,
+      "sticky_closed_frames_ge_0p6s": 1992,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2794,
+          "cal_thr": 0.2096,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0619,
+          "macro_f1": 0.5817,
+          "blink_comp_recall": 0.8611,
+          "blink_all_precision": 0.8,
+          "pred_blinks": 40,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 9,
+          "sticky_closed_frames": 668
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3326,
+          "cal_thr": 0.2494,
+          "closed_recall": 1.0,
+          "open_fpr": 0.1467,
+          "macro_f1": 0.6925,
+          "blink_comp_recall": 0.4483,
+          "blink_all_precision": 0.975,
+          "pred_blinks": 40,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 25,
+          "sticky_closed_frames": 1083
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2791,
+          "cal_thr": 0.2093,
+          "closed_recall": 0.988,
+          "open_fpr": 0.0288,
+          "macro_f1": 0.7754,
+          "blink_comp_recall": 0.8868,
+          "blink_all_precision": 0.9649,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 96
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.259,
+          "cal_thr": 0.1942,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0251,
+          "macro_f1": 0.8185,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 26,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 103
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2639,
+          "cal_thr": 0.1979,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0146,
+          "macro_f1": 0.9087,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 0.9825,
+          "pred_blinks": 57,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 42
+        }
+      ]
+    },
+    {
+      "candidate": "A1_robust_median_m75_h020",
+      "params": {
+        "calibration_mode": "robust_median",
+        "multiplier": 0.75,
+        "hysteresis": 0.02,
+        "blink_min_sec": 0.025
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9439,
+        "accuracy_penalizing_unknown": 0.9439,
+        "closed_precision": 0.3214,
+        "closed_recall": 0.9975,
+        "closed_f1": 0.4861,
+        "open_precision": 0.9999,
+        "open_recall": 0.9424,
+        "open_f1": 0.9703,
+        "macro_f1_on_covered": 0.7282,
+        "closed_fnr": 0.0025,
+        "open_fpr": 0.0576,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1183,
+          "FP_open_as_closed": 2498,
+          "TN_open_as_open": 40880,
+          "FN_closed_as_open": 3,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 220,
+        "count_error_vs_all": -63,
+        "complete_blink_recall": 0.7585,
+        "all_blink_recall": 0.7491,
+        "all_blink_precision": 0.9636,
+        "all_blink_f1": 0.8429
+      },
+      "false_l1_episodes_total": 37,
+      "false_alarms_per_minute": 1.3995,
+      "sticky_closed_frames_ge_0p6s": 1759,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2716,
+          "cal_thr": 0.2037,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0502,
+          "macro_f1": 0.6024,
+          "blink_comp_recall": 0.8889,
+          "blink_all_precision": 0.8462,
+          "pred_blinks": 39,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 8,
+          "sticky_closed_frames": 561
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3257,
+          "cal_thr": 0.2442,
+          "closed_recall": 1.0,
+          "open_fpr": 0.1313,
+          "macro_f1": 0.7107,
+          "blink_comp_recall": 0.4828,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 42,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 24,
+          "sticky_closed_frames": 968
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2762,
+          "cal_thr": 0.2072,
+          "closed_recall": 0.988,
+          "open_fpr": 0.0271,
+          "macro_f1": 0.7833,
+          "blink_comp_recall": 0.8868,
+          "blink_all_precision": 0.9649,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 86
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.2574,
+          "cal_thr": 0.193,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0251,
+          "macro_f1": 0.8185,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 26,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 103
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2376,
+          "cal_thr": 0.1782,
+          "closed_recall": 1.0,
+          "open_fpr": 0.013,
+          "macro_f1": 0.9171,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 56,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 1,
+          "sticky_closed_frames": 41
+        }
+      ]
+    },
+    {
+      "candidate": "A2_robust_median_m75_h015",
+      "params": {
+        "calibration_mode": "robust_median",
+        "multiplier": 0.75,
+        "hysteresis": 0.015,
+        "blink_min_sec": 0.025
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9494,
+        "accuracy_penalizing_unknown": 0.9494,
+        "closed_precision": 0.3443,
+        "closed_recall": 0.9975,
+        "closed_f1": 0.5119,
+        "open_precision": 0.9999,
+        "open_recall": 0.9481,
+        "open_f1": 0.9733,
+        "macro_f1_on_covered": 0.7426,
+        "closed_fnr": 0.0025,
+        "open_fpr": 0.0519,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1183,
+          "FP_open_as_closed": 2253,
+          "TN_open_as_open": 41125,
+          "FN_closed_as_open": 3,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 226,
+        "count_error_vs_all": -57,
+        "complete_blink_recall": 0.7736,
+        "all_blink_recall": 0.7633,
+        "all_blink_precision": 0.9558,
+        "all_blink_f1": 0.8488
+      },
+      "false_l1_episodes_total": 35,
+      "false_alarms_per_minute": 1.3239,
+      "sticky_closed_frames_ge_0p6s": 1552,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2716,
+          "cal_thr": 0.2037,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0494,
+          "macro_f1": 0.604,
+          "blink_comp_recall": 0.8889,
+          "blink_all_precision": 0.8462,
+          "pred_blinks": 39,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 8,
+          "sticky_closed_frames": 554
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3257,
+          "cal_thr": 0.2442,
+          "closed_recall": 1.0,
+          "open_fpr": 0.116,
+          "macro_f1": 0.7305,
+          "blink_comp_recall": 0.5287,
+          "blink_all_precision": 0.9787,
+          "pred_blinks": 47,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 22,
+          "sticky_closed_frames": 840
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2762,
+          "cal_thr": 0.2072,
+          "closed_recall": 0.988,
+          "open_fpr": 0.0241,
+          "macro_f1": 0.7981,
+          "blink_comp_recall": 0.8868,
+          "blink_all_precision": 0.9649,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 72
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.2574,
+          "cal_thr": 0.193,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0142,
+          "macro_f1": 0.8793,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 0.963,
+          "pred_blinks": 27,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 45
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2376,
+          "cal_thr": 0.1782,
+          "closed_recall": 1.0,
+          "open_fpr": 0.013,
+          "macro_f1": 0.9171,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 56,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 1,
+          "sticky_closed_frames": 41
+        }
+      ]
+    },
+    {
+      "candidate": "A3_robust_median_m70_h015",
+      "params": {
+        "calibration_mode": "robust_median",
+        "multiplier": 0.7,
+        "hysteresis": 0.015,
+        "blink_min_sec": 0.025
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9743,
+        "accuracy_penalizing_unknown": 0.9743,
+        "closed_precision": 0.5091,
+        "closed_recall": 0.9941,
+        "closed_f1": 0.6733,
+        "open_precision": 0.9998,
+        "open_recall": 0.9738,
+        "open_f1": 0.9866,
+        "macro_f1_on_covered": 0.8299,
+        "closed_fnr": 0.0059,
+        "open_fpr": 0.0262,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1179,
+          "FP_open_as_closed": 1137,
+          "TN_open_as_open": 42241,
+          "FN_closed_as_open": 7,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 246,
+        "count_error_vs_all": -37,
+        "complete_blink_recall": 0.8566,
+        "all_blink_recall": 0.8339,
+        "all_blink_precision": 0.9593,
+        "all_blink_f1": 0.8922
+      },
+      "false_l1_episodes_total": 15,
+      "false_alarms_per_minute": 0.5674,
+      "sticky_closed_frames_ge_0p6s": 661,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2716,
+          "cal_thr": 0.1901,
+          "closed_recall": 0.9826,
+          "open_fpr": 0.0296,
+          "macro_f1": 0.6584,
+          "blink_comp_recall": 0.8889,
+          "blink_all_precision": 0.8462,
+          "pred_blinks": 39,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 7,
+          "sticky_closed_frames": 297
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3257,
+          "cal_thr": 0.228,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0469,
+          "macro_f1": 0.8531,
+          "blink_comp_recall": 0.7586,
+          "blink_all_precision": 0.9851,
+          "pred_blinks": 67,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 6,
+          "sticky_closed_frames": 294
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2762,
+          "cal_thr": 0.1934,
+          "closed_recall": 0.9759,
+          "open_fpr": 0.0151,
+          "macro_f1": 0.849,
+          "blink_comp_recall": 0.9245,
+          "blink_all_precision": 0.9649,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 1,
+          "sticky_closed_frames": 22
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.2574,
+          "cal_thr": 0.1801,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0053,
+          "macro_f1": 0.9466,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 0.963,
+          "pred_blinks": 27,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 0,
+          "sticky_closed_frames": 7
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2376,
+          "cal_thr": 0.1663,
+          "closed_recall": 1.0,
+          "open_fpr": 0.013,
+          "macro_f1": 0.9171,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 56,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 1,
+          "sticky_closed_frames": 41
+        }
+      ]
+    },
+    {
+      "candidate": "A4_per_eye_rel_m72_h015",
+      "params": {
+        "calibration_mode": "per_eye_relative",
+        "multiplier": 0.72,
+        "hysteresis": 0.015,
+        "blink_min_sec": 0.025
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 44564,
+        "pred_unknown_on_known_gt": 1,
+        "valid_coverage": 1.0,
+        "unknown_rate": 0.0,
+        "accuracy_on_covered": 0.9653,
+        "accuracy_penalizing_unknown": 0.9653,
+        "closed_precision": 0.4339,
+        "closed_recall": 0.9958,
+        "closed_f1": 0.6044,
+        "open_precision": 0.9999,
+        "open_recall": 0.9645,
+        "open_f1": 0.9819,
+        "macro_f1_on_covered": 0.7932,
+        "closed_fnr": 0.0042,
+        "open_fpr": 0.0355,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1181,
+          "FP_open_as_closed": 1541,
+          "TN_open_as_open": 41837,
+          "FN_closed_as_open": 5,
+          "UNKNOWN_on_known_gt": 1
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 233,
+        "count_error_vs_all": -50,
+        "complete_blink_recall": 0.8113,
+        "all_blink_recall": 0.7915,
+        "all_blink_precision": 0.9614,
+        "all_blink_f1": 0.8682
+      },
+      "false_l1_episodes_total": 24,
+      "false_alarms_per_minute": 0.9078,
+      "sticky_closed_frames_ge_0p6s": 1011,
+      "eval_duration_minutes": 26.44,
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "cal_base_avg": 0.2716,
+          "cal_thr": 0.216,
+          "closed_recall": 0.9826,
+          "open_fpr": 0.0327,
+          "macro_f1": 0.6468,
+          "blink_comp_recall": 0.8889,
+          "blink_all_precision": 0.8462,
+          "pred_blinks": 39,
+          "gt_blinks_all": 38,
+          "false_l1_episodes": 7,
+          "sticky_closed_frames": 349
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "cal_base_avg": 0.3257,
+          "cal_thr": 0.216,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0806,
+          "macro_f1": 0.7849,
+          "blink_comp_recall": 0.6092,
+          "blink_all_precision": 0.9815,
+          "pred_blinks": 54,
+          "gt_blinks_all": 88,
+          "false_l1_episodes": 14,
+          "sticky_closed_frames": 571
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "cal_base_avg": 0.2762,
+          "cal_thr": 0.216,
+          "closed_recall": 0.988,
+          "open_fpr": 0.0174,
+          "macro_f1": 0.8365,
+          "blink_comp_recall": 0.9434,
+          "blink_all_precision": 0.9825,
+          "pred_blinks": 57,
+          "gt_blinks_all": 65,
+          "false_l1_episodes": 2,
+          "sticky_closed_frames": 43
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "cal_base_avg": 0.2574,
+          "cal_thr": 0.216,
+          "closed_recall": 0.9915,
+          "open_fpr": 0.0053,
+          "macro_f1": 0.9466,
+          "blink_comp_recall": 0.8621,
+          "blink_all_precision": 0.963,
+          "pred_blinks": 27,
+          "gt_blinks_all": 31,
+          "false_l1_episodes": 0,
+          "sticky_closed_frames": 7
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "cal_base_avg": 0.2376,
+          "cal_thr": 0.216,
+          "closed_recall": 1.0,
+          "open_fpr": 0.013,
+          "macro_f1": 0.9171,
+          "blink_comp_recall": 0.9167,
+          "blink_all_precision": 1.0,
+          "pred_blinks": 56,
+          "gt_blinks_all": 61,
+          "false_l1_episodes": 1,
+          "sticky_closed_frames": 41
+        }
+      ]
+    }
+  ],
+  "method_b_svm_roi_candidates": [
+    {
+      "roi_candidate": "R0_baseline_pad160",
+      "roi_config": {
+        "padding_scale": 1.6,
+        "enable_roll_alignment": true,
+        "min_align_roll_deg": 1.0,
+        "max_abs_roll_deg": 45.0,
+        "min_eye_width_px": 10.0,
+        "min_roi_size_px": 16,
+        "max_oob_ratio": 0.12,
+        "min_contrast_std_hard": 1.5,
+        "min_brightness_hard": 4.0,
+        "max_brightness_hard": 251.0,
+        "min_blur_var_hard": 0.5,
+        "low_contrast_warn_std": 8.0,
+        "low_brightness_warn": 25.0,
+        "high_brightness_warn": 220.0,
+        "low_blur_warn_var": 12.0
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 43586,
+        "pred_unknown_on_known_gt": 979,
+        "valid_coverage": 0.978,
+        "unknown_rate": 0.022,
+        "accuracy_on_covered": 0.9869,
+        "accuracy_penalizing_unknown": 0.9653,
+        "closed_precision": 0.6709,
+        "closed_recall": 0.9287,
+        "closed_f1": 0.779,
+        "open_precision": 0.9982,
+        "open_recall": 0.9884,
+        "open_f1": 0.9933,
+        "macro_f1_on_covered": 0.8861,
+        "closed_fnr": 0.0713,
+        "open_fpr": 0.0116,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1003,
+          "FP_open_as_closed": 492,
+          "TN_open_as_open": 42014,
+          "FN_closed_as_open": 77,
+          "UNKNOWN_on_known_gt": 979
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 228,
+        "complete_blink_recall": 0.4302,
+        "all_blink_recall": 0.4134,
+        "all_blink_precision": 0.5132,
+        "all_blink_f1": 0.4579
+      },
+      "false_l1_episodes_total": 1,
+      "false_alarms_per_minute": 0.0378,
+      "disagreement_vs_baseline_ear": {
+        "both_open": 40086,
+        "both_closed": 1417,
+        "ear_closed_svm_open": 3002,
+        "ear_open_svm_closed": 284,
+        "svm_unknown_or_invalid_roi": 1247,
+        "ear_unknown": 1,
+        "svm_left_right_disagreement": 1247
+      },
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "valid_coverage": 0.984,
+          "unknown_rate": 0.016,
+          "closed_recall": 0.7684,
+          "open_fpr": 0.0058,
+          "macro_f1": 0.7833,
+          "blink_comp_recall": 0.3333,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "valid_coverage": 0.9921,
+          "unknown_rate": 0.0079,
+          "closed_recall": 0.9863,
+          "open_fpr": 0.0018,
+          "macro_f1": 0.9883,
+          "blink_comp_recall": 0.2759,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "valid_coverage": 0.9417,
+          "unknown_rate": 0.0583,
+          "closed_recall": 0.7606,
+          "open_fpr": 0.0331,
+          "macro_f1": 0.6978,
+          "blink_comp_recall": 0.4528,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "valid_coverage": 0.9808,
+          "unknown_rate": 0.0192,
+          "closed_recall": 0.8807,
+          "open_fpr": 0.0056,
+          "macro_f1": 0.9118,
+          "blink_comp_recall": 0.6207,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "valid_coverage": 0.992,
+          "unknown_rate": 0.008,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0199,
+          "macro_f1": 0.8822,
+          "blink_comp_recall": 0.6,
+          "false_l1_episodes": 1
+        }
+      ]
+    },
+    {
+      "roi_candidate": "R1_pad135",
+      "roi_config": {
+        "padding_scale": 1.35,
+        "enable_roll_alignment": true,
+        "min_align_roll_deg": 1.0,
+        "max_abs_roll_deg": 45.0,
+        "min_eye_width_px": 10.0,
+        "min_roi_size_px": 16,
+        "max_oob_ratio": 0.12,
+        "min_contrast_std_hard": 1.5,
+        "min_brightness_hard": 4.0,
+        "max_brightness_hard": 251.0,
+        "min_blur_var_hard": 0.5,
+        "low_contrast_warn_std": 8.0,
+        "low_brightness_warn": 25.0,
+        "high_brightness_warn": 220.0,
+        "low_blur_warn_var": 12.0
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 42876,
+        "pred_unknown_on_known_gt": 1689,
+        "valid_coverage": 0.9621,
+        "unknown_rate": 0.0379,
+        "accuracy_on_covered": 0.967,
+        "accuracy_penalizing_unknown": 0.9303,
+        "closed_precision": 0.4438,
+        "closed_recall": 0.9736,
+        "closed_f1": 0.6097,
+        "open_precision": 0.9993,
+        "open_recall": 0.9668,
+        "open_f1": 0.9828,
+        "macro_f1_on_covered": 0.7963,
+        "closed_fnr": 0.0264,
+        "open_fpr": 0.0332,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1106,
+          "FP_open_as_closed": 1386,
+          "TN_open_as_open": 40354,
+          "FN_closed_as_open": 30,
+          "UNKNOWN_on_known_gt": 1689
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 334,
+        "complete_blink_recall": 0.5849,
+        "all_blink_recall": 0.5548,
+        "all_blink_precision": 0.4701,
+        "all_blink_f1": 0.509
+      },
+      "false_l1_episodes_total": 52,
+      "false_alarms_per_minute": 1.9669,
+      "disagreement_vs_baseline_ear": {
+        "both_open": 38719,
+        "both_closed": 1913,
+        "ear_closed_svm_open": 2597,
+        "ear_open_svm_closed": 889,
+        "svm_unknown_or_invalid_roi": 1918,
+        "ear_unknown": 1,
+        "svm_left_right_disagreement": 1918
+      },
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "valid_coverage": 0.97,
+          "unknown_rate": 0.03,
+          "closed_recall": 0.9208,
+          "open_fpr": 0.0242,
+          "macro_f1": 0.6616,
+          "blink_comp_recall": 0.5833,
+          "false_l1_episodes": 2
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "valid_coverage": 0.9851,
+          "unknown_rate": 0.0149,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0033,
+          "macro_f1": 0.9862,
+          "blink_comp_recall": 0.5747,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "valid_coverage": 0.9133,
+          "unknown_rate": 0.0867,
+          "closed_recall": 0.8782,
+          "open_fpr": 0.0923,
+          "macro_f1": 0.6091,
+          "blink_comp_recall": 0.566,
+          "false_l1_episodes": 43
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "valid_coverage": 0.9512,
+          "unknown_rate": 0.0488,
+          "closed_recall": 0.9725,
+          "open_fpr": 0.0434,
+          "macro_f1": 0.7418,
+          "blink_comp_recall": 0.5172,
+          "false_l1_episodes": 5
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "valid_coverage": 0.9881,
+          "unknown_rate": 0.0119,
+          "closed_recall": 1.0,
+          "open_fpr": 0.0134,
+          "macro_f1": 0.9126,
+          "blink_comp_recall": 0.65,
+          "false_l1_episodes": 2
+        }
+      ]
+    },
+    {
+      "roi_candidate": "R2_pad120",
+      "roi_config": {
+        "padding_scale": 1.2,
+        "enable_roll_alignment": true,
+        "min_align_roll_deg": 1.0,
+        "max_abs_roll_deg": 45.0,
+        "min_eye_width_px": 10.0,
+        "min_roi_size_px": 16,
+        "max_oob_ratio": 0.12,
+        "min_contrast_std_hard": 1.5,
+        "min_brightness_hard": 4.0,
+        "max_brightness_hard": 251.0,
+        "min_blur_var_hard": 0.5,
+        "low_contrast_warn_std": 8.0,
+        "low_brightness_warn": 25.0,
+        "high_brightness_warn": 220.0,
+        "low_blur_warn_var": 12.0
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 40620,
+        "pred_unknown_on_known_gt": 3945,
+        "valid_coverage": 0.9115,
+        "unknown_rate": 0.0885,
+        "accuracy_on_covered": 0.9415,
+        "accuracy_penalizing_unknown": 0.8581,
+        "closed_precision": 0.3139,
+        "closed_recall": 0.9693,
+        "closed_f1": 0.4742,
+        "open_precision": 0.9991,
+        "open_recall": 0.9407,
+        "open_f1": 0.969,
+        "macro_f1_on_covered": 0.7216,
+        "closed_fnr": 0.0307,
+        "open_fpr": 0.0593,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1072,
+          "FP_open_as_closed": 2343,
+          "TN_open_as_open": 37171,
+          "FN_closed_as_open": 34,
+          "UNKNOWN_on_known_gt": 3945
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 406,
+        "complete_blink_recall": 0.4906,
+        "all_blink_recall": 0.47,
+        "all_blink_precision": 0.3276,
+        "all_blink_f1": 0.3861
+      },
+      "false_l1_episodes_total": 87,
+      "false_alarms_per_minute": 3.2908,
+      "disagreement_vs_baseline_ear": {
+        "both_open": 35985,
+        "both_closed": 2032,
+        "ear_closed_svm_open": 2113,
+        "ear_open_svm_closed": 1711,
+        "svm_unknown_or_invalid_roi": 4195,
+        "ear_unknown": 1,
+        "svm_left_right_disagreement": 4195
+      },
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "valid_coverage": 0.9127,
+          "unknown_rate": 0.0873,
+          "closed_recall": 0.9898,
+          "open_fpr": 0.0502,
+          "macro_f1": 0.5953,
+          "blink_comp_recall": 0.5556,
+          "false_l1_episodes": 13
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "valid_coverage": 0.9146,
+          "unknown_rate": 0.0854,
+          "closed_recall": 0.9984,
+          "open_fpr": 0.0148,
+          "macro_f1": 0.9471,
+          "blink_comp_recall": 0.5402,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "valid_coverage": 0.8817,
+          "unknown_rate": 0.1183,
+          "closed_recall": 0.8986,
+          "open_fpr": 0.1492,
+          "macro_f1": 0.5528,
+          "blink_comp_recall": 0.3962,
+          "false_l1_episodes": 65
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "valid_coverage": 0.8802,
+          "unknown_rate": 0.1198,
+          "closed_recall": 0.9524,
+          "open_fpr": 0.0709,
+          "macro_f1": 0.6763,
+          "blink_comp_recall": 0.4138,
+          "false_l1_episodes": 8
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "valid_coverage": 0.9913,
+          "unknown_rate": 0.0087,
+          "closed_recall": 0.9077,
+          "open_fpr": 0.0133,
+          "macro_f1": 0.8803,
+          "blink_comp_recall": 0.5,
+          "false_l1_episodes": 1
+        }
+      ]
+    },
+    {
+      "roi_candidate": "R3_pad135_noroll",
+      "roi_config": {
+        "padding_scale": 1.35,
+        "enable_roll_alignment": false,
+        "min_align_roll_deg": 1.0,
+        "max_abs_roll_deg": 45.0,
+        "min_eye_width_px": 10.0,
+        "min_roi_size_px": 16,
+        "max_oob_ratio": 0.12,
+        "min_contrast_std_hard": 1.5,
+        "min_brightness_hard": 4.0,
+        "max_brightness_hard": 251.0,
+        "min_blur_var_hard": 0.5,
+        "low_contrast_warn_std": 8.0,
+        "low_brightness_warn": 25.0,
+        "high_brightness_warn": 220.0,
+        "low_blur_warn_var": 12.0
+      },
+      "frame_metrics": {
+        "total_frames": 46037,
+        "gt_known_frames": 44565,
+        "gt_unknown_frames": 1472,
+        "covered_frames": 43245,
+        "pred_unknown_on_known_gt": 1320,
+        "valid_coverage": 0.9704,
+        "unknown_rate": 0.0296,
+        "accuracy_on_covered": 0.9735,
+        "accuracy_penalizing_unknown": 0.9447,
+        "closed_precision": 0.4958,
+        "closed_recall": 0.9477,
+        "closed_f1": 0.651,
+        "open_precision": 0.9986,
+        "open_recall": 0.9742,
+        "open_f1": 0.9862,
+        "macro_f1_on_covered": 0.8186,
+        "closed_fnr": 0.0523,
+        "open_fpr": 0.0258,
+        "confusion_matrix": {
+          "TP_closed_as_closed": 1069,
+          "FP_open_as_closed": 1087,
+          "TN_open_as_open": 41030,
+          "FN_closed_as_open": 59,
+          "UNKNOWN_on_known_gt": 1320
+        }
+      },
+      "blink_summary": {
+        "gt_complete": 265,
+        "gt_all": 283,
+        "pred_blinks": 324,
+        "complete_blink_recall": 0.5547,
+        "all_blink_recall": 0.523,
+        "all_blink_precision": 0.4568,
+        "all_blink_f1": 0.4877
+      },
+      "false_l1_episodes_total": 27,
+      "false_alarms_per_minute": 1.0213,
+      "disagreement_vs_baseline_ear": {
+        "both_open": 39236,
+        "both_closed": 1742,
+        "ear_closed_svm_open": 2836,
+        "ear_open_svm_closed": 690,
+        "svm_unknown_or_invalid_roi": 1532,
+        "ear_unknown": 1,
+        "svm_left_right_disagreement": 1532
+      },
+      "per_video": [
+        {
+          "session_id": "eb8_s1_vid1",
+          "valid_coverage": 0.9779,
+          "unknown_rate": 0.0221,
+          "closed_recall": 0.8627,
+          "open_fpr": 0.0202,
+          "macro_f1": 0.6735,
+          "blink_comp_recall": 0.5556,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s1_vid2",
+          "valid_coverage": 0.9911,
+          "unknown_rate": 0.0089,
+          "closed_recall": 0.9919,
+          "open_fpr": 0.0028,
+          "macro_f1": 0.9861,
+          "blink_comp_recall": 0.5632,
+          "false_l1_episodes": 0
+        },
+        {
+          "session_id": "eb8_s2_vid3",
+          "valid_coverage": 0.9248,
+          "unknown_rate": 0.0752,
+          "closed_recall": 0.8322,
+          "open_fpr": 0.0737,
+          "macro_f1": 0.6236,
+          "blink_comp_recall": 0.4528,
+          "false_l1_episodes": 24
+        },
+        {
+          "session_id": "eb8_s2_vid4",
+          "valid_coverage": 0.9656,
+          "unknown_rate": 0.0344,
+          "closed_recall": 0.9259,
+          "open_fpr": 0.0249,
+          "macro_f1": 0.7991,
+          "blink_comp_recall": 0.5862,
+          "false_l1_episodes": 1
+        },
+        {
+          "session_id": "tf_s1_talking",
+          "valid_coverage": 0.99,
+          "unknown_rate": 0.01,
+          "closed_recall": 0.9527,
+          "open_fpr": 0.0106,
+          "macro_f1": 0.9166,
+          "blink_comp_recall": 0.6167,
+          "false_l1_episodes": 2
+        }
+      ]
+    }
+  ]
+}

@@ -438,6 +438,69 @@ class TestDMSML04RGBEvaluationHarness(unittest.TestCase):
         self.assertEqual(m_far["matched_tp"], 0)
         self.assertEqual(m_far["false_alarms"], 1)
 
+    def test_05_robust_calibration_eliminates_upper_percentile_bias_and_keeps_blink_resistance(self) -> None:
+        """Selected DMS-ML-04 A3 fix: true blink-filtered median avoids inflating open-eye baseline."""
+        cal = BaselineCalibrator(duration_sec=2.0, min_samples=20, multiplier=0.70, stable_frames_required=3)
+        # Natural relaxed open eyes oscillating symmetrically around 0.26 (0.22..0.30) + 3 blink dips (0.09)
+        natural_ears = [0.22, 0.24, 0.25, 0.26, 0.26, 0.27, 0.28, 0.30] * 10
+        profile = None
+        t = 0.0
+        for i, val in enumerate(natural_ears):
+            ear = 0.09 if i in (15, 35, 55) else val
+            profile = cal.add_sample(t, ear, ear)
+            if profile is not None:
+                break
+            t += 1.0 / 30.0
+        self.assertIsNotNone(profile)
+        assert profile is not None
+        self.assertTrue(profile.calibrated)
+        # True median of non-blink samples is ~0.26 (old upper-70% would inflate to ~0.275+)
+        self.assertAlmostEqual(profile.ear_base_avg, 0.26, delta=0.008)
+        self.assertAlmostEqual(profile.ear_threshold, 0.26 * 0.70, delta=0.008)
+
+    def test_06_external_rgb_tag_adapter_semantics_and_subject_disjoint_split(self) -> None:
+        import tempfile
+        from src.evaluation.external_rgb_adapter import (
+            parse_blinking_matters_tag,
+            verify_subject_disjoint_split,
+        )
+
+        split_info = verify_subject_disjoint_split()
+        self.assertTrue(split_info["disjoint_ok"])
+        self.assertEqual(split_info["subject_overlap"], [])
+
+        sample_tag = (
+            "#eye-blink annotation file version 1.1\n"
+            "#glasses: YES\n"
+            "#start\n"
+            "0:-1:X:X:X:X:X:0:0:0:0\n"
+            "1:1:X:X:X:X:X:0:0:0:0\n"
+            "2:1:X:C:X:C:X:0:0:0:0\n"
+            "3:1:X:X:X:X:X:0:0:0:0\n"
+            "4:-1:X:X:U:X:X:0:0:0:0\n"
+            "5:2:X:X:X:X:X:0:0:0:0\n"
+            "6:2:X:X:X:X:X:0:0:0:0\n"
+            "#end\n"
+        )
+        sample_txt = "\n".join(f"{i} {i * 0.04:.3f}" for i in range(7))
+        with tempfile.TemporaryDirectory() as tmp:
+            tp = Path(tmp) / "sample.tag"
+            xp = Path(tmp) / "sample.txt"
+            tp.write_text(sample_tag, encoding="utf-8")
+            xp.write_text(sample_txt, encoding="utf-8")
+            gt = parse_blinking_matters_tag(tp, txt_path=xp)
+
+        self.assertEqual(gt.headers["glasses"], "YES")
+        self.assertEqual(gt.frame_eye_states[0], "OPEN")
+        self.assertEqual(gt.frame_eye_states[1], "UNKNOWN")  # transition frame != OPEN/CLOSED
+        self.assertEqual(gt.frame_eye_states[2], "CLOSED")   # both C
+        self.assertEqual(gt.frame_eye_states[3], "UNKNOWN")  # transition frame
+        self.assertEqual(gt.frame_eye_states[4], "UNKNOWN")  # unclear U
+        self.assertEqual(len(gt.blink_events_all), 2)
+        self.assertEqual(len(gt.blink_events_complete), 1)
+        self.assertEqual(len(gt.blink_events_incomplete), 1)
+        self.assertEqual(len(gt.prolonged_closure_events), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

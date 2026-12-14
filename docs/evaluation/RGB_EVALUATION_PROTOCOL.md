@@ -1,85 +1,68 @@
-# Quy trình Thực nghiệm & Gán nhãn Dữ liệu Webcam RGB (`DMS-ML-04` — Phase B)
+# Quy trình Thực nghiệm Dữ liệu Video RGB (`DMS-ML-04`)
 
-## 1. An toàn & Quyền riêng tư (Bắt buộc)
-- **Chỉ ghi hình tại bàn/phòng an toàn.** Tuyệt đối không thực hiện khi đang lái xe.
-- **Có sự đồng ý rõ ràng** của người tham gia (`consent_recorded: true`).
-- **Lưu trữ cục bộ 100%:** Đặt video và file gán nhãn trong `data/local_rgb/` (đã nằm trong phạm vi `.gitignore`, tuyệt đối **không** commit video/ảnh khuôn mặt lên Git và không tải lên dịch vụ bên ngoài).
+> **Quyết định chuyển hướng (`DMS-ML-04 — Pivot to Public Annotated RGB Datasets`):**
+> Để bảo vệ quyền riêng tư và loại bỏ gánh nặng gán nhãn thủ công video cá nhân, dự án chuyển sang sử dụng **dataset RGB công khai có sẵn nhãn ground truth theo từng frame/blink** lưu cục bộ tại `data/external_rgb/` (đã được `.gitignore`). Công cụ gán nhãn cục bộ (`src/evaluation/rgb_annotator.py`) và bộ đánh giá (`src/evaluation/rgb_eval.py`) vẫn được bảo toàn như công cụ tái sử dụng tùy chọn, **không** yêu cầu Owner quay hay gán nhãn video cá nhân.
 
-## 2. Cấu trúc thư mục khuyến nghị
-```text
-data/local_rgb/
-├── dev/
-│   ├── videos/rgb_dev_s01_001.mp4
-│   └── annotations/rgb_dev_s01_001.json
-└── test/
-    ├── videos/rgb_test_s01_001.mp4
-    └── annotations/rgb_test_s01_001.json
-```
+---
 
-## 3. Quy tắc chia tập Dev / Test (Chống rò rỉ dữ liệu)
-- **Ưu tiên person-disjoint:** Nếu có từ 2 người tham gia trở lên, tách hoàn toàn theo `subject_id` (người thuộc `test` không xuất hiện trong `dev`).
-- **Nếu chỉ có 1 người tham gia:** Tách thành **các phiên ghi hình độc lập** (khác thời điểm / góc ngồi / ánh sáng) giữa `dev` và `test`, và **bắt buộc ghi rõ hạn chế** trong báo cáo rằng kết quả không kết luận khả năng tổng quát hóa sang người khác.
-- **Khóa tập Test:** Tuyệt đối không dùng tập `test` RGB hay tập Locked Test MRL IR để chọn tham số ROI, calibration, hysteresis hay thiết kế Hybrid Fusion.
+## 1. Nguồn dữ liệu RGB công khai đã kiểm định (`data/external_rgb/`, gitignored)
 
-## 4. Kịch bản quay bắt buộc (14 tình huống, mỗi phiên ~60–90 giây ở 640×480, 30 FPS)
-1. **Mở mắt tự nhiên** (5–10s đầu để hiệu chuẩn, nhìn thẳng thả lỏng — không cố trợn mắt).
-2. **Chớp mắt nhanh (~100ms), bình thường (~200ms), chậm (~350–400ms).**
-3. **Chớp mắt liên tiếp** (3–5 lần cách nhau ~0.5–1.0s).
-4. **Híp mắt nhẹ** và **híp mắt mạnh** (gắn context `mild_squint` / `strong_squint`; không tạo lớp mới cho frozen binary SVM).
-5. **Nhắm mắt kéo dài mô phỏng** (`2.5s` và `4.5s` để kiểm chứng L1/L2/L3).
-6. **Mở mắt trở lại sau cảnh báo** (giữ mở ổn định `>= 2s` để đo recovery delay).
-7. **Ngáp khi mắt vẫn mở** (`yawn_open`).
-8. **Ngáp kèm nhắm mắt ngắn** (`yawn_closed`).
-9. **Ngửa đầu, cúi đầu, nghiêng đầu (roll)** (`head_pitch_up`, `head_pitch_down`, `head_roll`).
-10. **Quay đầu sang trái / phải** (`head_yaw_left`, `head_yaw_right`).
-11. **Mất dấu khuôn mặt** (rời khung hình hoặc che camera ~2s -> `UNKNOWN`).
-12. **Thay đổi khoảng cách camera** (ngồi gần ~40cm và xa ~80cm).
-13. **Điều kiện ánh sáng khác nhau** (đủ sáng chính diện vs ngược sáng / sáng lệch một bên).
-14. **Đeo kính** (nếu người tham gia sử dụng kính).
+| Dataset | Nguồn chính thức | Giấy phép | Dung lượng tải | Số video / chủ thể | Annotation thực tế | Trạng thái tích hợp |
+|---|---|---|---:|---|---|---|
+| **Eyeblink8** (Drutarovsky & Fogelton, 2014) | `https://www.blinkingmatters.com/research` (`eyeblink8.zip`) | **GPL-3.0** | `298.19 MB` | `8` video RGB `640×480` @ `30 FPS`, `4` chủ thể (1 người đeo kính ở video 11) | `.tag` v1.1 (`70,992` dòng nhãn frame, `408` blinks: `388` complete + `20` incomplete) + `.txt` timestamp từng frame | **ĐÃ TÍCH HỢP** |
+| **Talking Face** (FGNET / Blinking Matters) | `https://www.blinkingmatters.com/research` (`talkingFace.zip`) | **GPL-3.0** | `20.04 MB` | `1` video RGB `720×576` (`5,000` frames @ `25 FPS` theo `.txt` timestamp, `200s`; header AVI ghi `30 FPS`) | `.tag` v1.1 (`5,000` dòng, `61` blinks: `60` complete + `1` incomplete) + `.txt` timestamp | **ĐÃ TÍCH HỢP** |
+| **ZJU Eyeblink** | Pan et al., 2007 | Gated academic agreement | — | `80` clips | Blinking Matters chỉ lưu `zjuAnnotations.zip`, không chứa video | **BỎ QUA** (cần ký thỏa thuận email) |
+| **DMD** (Vicomtech) | `https://dmd.vicomtech.org/` | Gated academic registration | Nhiều GB | Multi-camera driver videos | Cần đăng ký học thuật + tài khoản Box | **BỎ QUA** (gated & dung lượng lớn) |
+| **YawDD** | Abtahi et al., 2014 | Academic | `~4.9 GB` | Dash/mirror clips | Chủ yếu nhãn ngáp mức clip, thiếu nhãn frame eye-state/blink | **BỎ QUA** (dung lượng lớn, không có GT mắt theo frame) |
 
-## 5. Quy ước gán nhãn (Template: `configs/rgb_annotation_template.json`)
-- **`eye_state_segments`:** Khoảng `[start_sec, end_sec]` với nhãn `OPEN`, `CLOSED`, hoặc `UNKNOWN` (mất mặt, che mắt, chuyển tiếp mờ không rõ, hoặc đoạn video **chưa xem**).
-- **`blink_events`:** Mốc `[start_sec, end_sec]` cho từng lần chớp mắt; mỗi blink được bấm `[B]` sẽ đồng thời gắn `eye_state = CLOSED` cho đúng khoảng nhắm mắt đó.
-- **`prolonged_closure_events`:** Mốc `[start_sec, end_sec]` cho từng đợt nhắm mắt kéo dài (`>= 1.2s`, tự động suy ra từ các đoạn `CLOSED >= 1.2s`).
-- **`context_segments` (bảng nhãn chuẩn dùng chung với `src/evaluation/rgb_annotator.py` & `rgb_eval.py`, chồng lấn hợp lệ với mọi `eye_state`):**
-  - `mild_squint` (phím `4`): Híp mắt nhẹ
-  - `strong_squint` (phím `5`): Híp mắt mạnh
-  - `yawn` (phím `6`): Ngáp (ngáp mở mắt vs ngáp nhắm mắt được tách tự động khi giao với `eye_state`)
-  - `head_pose` (phím `7`): Ngửa đầu / cúi đầu / nghiêng đầu / quay đầu
-  - `distance_or_lighting` (phím `8`): Thay đổi khoảng cách camera hoặc ánh sáng
-  - `glasses` (phím `9`): Đeo kính
+> **Lưu ý về bản quyền & tái sử dụng:** Toàn bộ video và file `.tag` gốc của **Eyeblink8** và **Talking Face** được giữ nguyên bản dưới `data/external_rgb/` và bị `.gitignore` (không commit vào mã nguồn chính, không sao chép code GPL vào `src/`). Dự án chỉ viết adapter đọc định dạng dữ liệu thuần Python (`src/evaluation/external_rgb_adapter.py`).
 
-## 6. Công cụ gán nhãn cục bộ không cần viết JSON (`src/evaluation/rgb_annotator.py`)
-Owner chạy trực tiếp 3 lệnh sau để mở cửa sổ xem từng video ở tốc độ `0.5x` (hoặc từng frame `[A]/[D]`), bấm phím nóng để đánh dấu `[1]` `OPEN`, `[2]` `CLOSED`, `[3]` `UNKNOWN`, `[B]` `Blink` (tự tạo đồng bộ `CLOSED`), `[4..9]` Ngữ cảnh, `[X]` Xóa nhãn tại vị trí hiện tại, `[Z]` Undo và `[S]` Lưu JSON (đoạn chưa xem luôn giữ `UNKNOWN`; chỉ xác nhận hoàn chỉnh khi đã xem hết video và không còn đoạn chưa đóng):
+---
+
+## 2. Quy ước tách Dev / Locked Test độc lập chủ thể (`0` subject overlap)
+
+Định nghĩa cứng tại `EXTERNAL_RGB_REGISTRY` trong `src/evaluation/external_rgb_adapter.py`:
+
+| Tập | Chủ thể (`subject_id`) | Video | Số frame có nhãn | Tổng số blink (`complete` / `incomplete`) | Ghi chú |
+|---|---|---|---:|---:|---|
+| **DEV** (phân tích & lựa chọn ứng viên) | `EB8_S1`, `EB8_S2`, `TF_S1` (`3` subjects) | `eb8_s1_vid1`, `eb8_s1_vid2`, `eb8_s2_vid3`, `eb8_s2_vid4`, `tf_s1_talking` (`5` videos, `26.44` phút) | `46,365` | `283` (`265` / `18`) | Bao gồm chuyển động tự nhiên, nói chuyện liên tục (`Talking Face`), và hiện tượng EAR lệch baseline (`vid2`) |
+| **LOCKED TEST** (khóa hoàn toàn trong `DMS-ML-04`) | `EB8_S3`, `EB8_S4` (`2` unseen subjects) | `eb8_s3_vid8`, `eb8_s3_vid9`, `eb8_s4_vid10`, `eb8_s4_vid11_glasses` (`4` videos, `16.46` phút) | `29,627` | `186` (`183` / `3`) | **Tuyệt đối không dùng để chọn tham số/ROI/calibration**; gồm chủ thể đeo kính (`vid11`) để kiểm chứng độc lập sau này |
+
+---
+
+## 3. Ngữ nghĩa nhãn `.tag` v1.1 & Phạm vi chưa được bao phủ
+
+### 3.1. Ánh xạ nhãn từ `.tag` v1.1 sang `eye_state` chuẩn (`OPEN` / `CLOSED` / `UNKNOWN`)
+Định dạng mỗi dòng trong `.tag`: `frame_id:blink_id:NF:left_C:left_U:right_C:right_U:...` (căn theo chỉ số 0-based `frame_id` khớp trực tiếp với timestamp `.txt`):
+- **`CLOSED`:** Cả hai mắt đều được gắn cờ đóng hoàn toàn (`left_C == "C"` và `right_C == "C"`).
+- **`OPEN`:** Không nằm trong chớp mắt (`blink_id == -1`), không có cờ `C`, không có cờ `U` (unclear), không có cờ `NF` (non-frontal / face lost).
+- **`UNKNOWN`:** Mọi frame nằm ngoài phạm vi đánh nhãn của `.tag` (ví dụ đầu video `2, 4, 9, 10` bắt đầu từ frame `59, 89, 74, 59`), frame gắn `U` hoặc `NF`, frame chỉ đóng 1 mắt, hoặc frame chuyển tiếp đầu/cuối của một blink (`blink_id >= 0` nhưng chưa cả 2 mắt đều `C`).
+- **Sự kiện `blink_events`:** Mỗi `blink_id >= 0` là một sự kiện `[start_sec, end_sec]`; tách riêng `complete` (có ít nhất 1 frame `C`) và `incomplete` (chớp dở không chạm `C`, không ép bộ đếm đóng mắt phải bắt chớp dở).
+
+### 3.2. Tình huống KHÔNG có ground truth trong Eyeblink8 & Talking Face (báo cáo trung thực)
+Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
+- **Nhắm mắt kéo dài (`>= 1.2s`):** `0` sự kiện trong toàn bộ 9 video (thời lượng `C` liên tục dài nhất trong tập là `0.80s`). Do đó mọi cảnh báo `L1/L2/L3` phát sinh trên Eyeblink8 & Talking Face là **cảnh báo nhầm (False Alarm)**, còn **Prolonged Closure Recall / Detection Delay / Recovery Delay** chỉ có thể kiểm chứng thực tế qua webcam trực tiếp hoặc bộ dữ liệu có nhãn buồn ngủ kéo dài.
+- **Híp mắt (`squint`), ngáp (`yawn`), góc đầu cực đoan (`head_pose`) và mất dấu dài (`tracking_loss`, `NF=0`):** Không có nhãn ngữ cảnh riêng trong `.tag`.
+
+---
+
+## 4. Lệnh chạy thực nghiệm trên tập Dev công khai
 
 ```powershell
-# 1) Gán nhãn Dev 001 (113.4s)
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/dev/videos/rgb_dev_s01_001.mp4 --split dev
-
-# 2) Gán nhãn Dev 002 (96.5s)
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/dev/videos/rgb_dev_s01_002.mp4 --split dev
-
-# 3) Gán nhãn Test 001 (91.0s — chỉ dùng đánh giá cuối cùng, không dùng tuning)
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/test/videos/rgb_test_s01_001.mp4 --split test
+# Chạy toàn bộ đánh giá baseline & so sánh ứng viên trên 5 video DEV (tuyệt đối không đọc Locked Test)
+.\.venv\Scripts\python.exe -m src.evaluation.run_external_rgb_experiments --out artifacts/evaluation/external_rgb_dev_experiments.json
 ```
 
-## 7. Lệnh chạy đánh giá offline (Method A EAR vs Method B Frozen SVM)
-```powershell
-# Đánh giá một phiên RGB đã gán nhãn
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_eval `
-  --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json `
-  --out artifacts/evaluation/rgb_dev_s01_001_report.json
+---
 
-# Thử nghiệm ứng viên ROI padding trên tập DEV (tuyệt đối không chạy tuning trên TEST)
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_eval `
-  --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json `
-  --roi-padding 1.35 `
-  --out artifacts/evaluation/rgb_dev_s01_001_pad135.json
-```
-
-## 8. Quy tắc khớp sự kiện & chỉ số báo cáo
+## 5. Quy tắc khớp sự kiện & chỉ số báo cáo (dùng chung cho `rgb_eval.py` và `run_external_rgb_experiments.py`)
 - **Khớp sự kiện (1-to-1 greedy max-overlap, tách dung sai theo loại sự kiện):**
   - **Blink ngắn:** dung sai **`±0.15s`** (tránh ghép nhầm các blink liên tiếp gần nhau).
-  - **Nhắm mắt kéo dài (`>= 1.2s`):** dung sai **`±0.35s`**.
-  - Báo cáo `Precision`, `Recall`, `Count Error`, `Missed Events`, `False Alarms/phút`, `Detection Delay` (median), `Recovery Delay` (median).
-- **Không ẩn `UNKNOWN`:** Báo cáo đồng thời `valid_coverage`, `unknown_rate`, `accuracy_on_covered`, `accuracy_penalizing_unknown`, `Macro F1`, `CLOSED FNR`, `OPEN FPR`, ma trận nhầm lẫn và ma trận bất đồng EAR vs SVM.
+  - **Nhắm mắt kéo dài (`>= 1.2s`):** dung sai **`±0.35s`** (chỉ tính khi dataset có GT `prolonged_closure_events`).
+  - Báo cáo `Precision`, `Recall` (tách riêng `complete_blink_recall`), `Blink F1`, `Count Error`, `False Alarms L1/phút`, `Sticky CLOSED frames (>= 0.6s)`.
+- **Không ẩn `UNKNOWN`:** Báo cáo đồng thời `valid_coverage`, `unknown_rate`, `accuracy_on_covered`, `Macro F1`, `CLOSED Recall / FNR`, `OPEN FPR`, ma trận nhầm lẫn và ma trận bất đồng EAR vs Frozen SVM.
+
+---
+
+## 6. Công cụ gán nhãn & đánh giá cục bộ tùy chọn (bảo toàn từ commit `7a00226`)
+Các tệp `configs/rgb_annotation_template.json`, `src/evaluation/rgb_annotator.py` và `src/evaluation/rgb_eval.py` được giữ nguyên để phục vụ đánh giá video cục bộ trong tương lai nếu cần (không bắt buộc Owner tự quay/gán nhãn trong `DMS-ML-04`). Nếu sử dụng trên video cục bộ, tuân thủ tuyệt đối: chỉ quay tại bàn, có đồng ý người tham gia, lưu 100% trong `data/local_rgb/` (gitignored), không commit và không tải dữ liệu khuôn mặt lên dịch vụ bên ngoài.

@@ -3,12 +3,14 @@
 Origin: ADAPTED from A1 (murugavel03, monitor.py::calibrate, MIT) and
 A4 (esraaH2/DrowSim-FYP, server/server4.py median calibration, MIT).
 
-Upgrades for DMS-BASE-03 (R04 & R05):
+Upgrades for DMS-BASE-03 & DMS-ML-04 (R04 & R05):
 - Waits for stable face tracking (consecutive valid frames) before starting the
   collection duration timer so initial camera warm-up / settling does not starve calibration.
 - Adaptively extends collection beyond calibration_duration_sec up to
   calibration_max_duration_sec (default 10.0s) if valid samples < min_samples.
-- Uses trimmed upper median (upper 70% of valid open-eye EAR samples) to reject blinks.
+- Uses blink-filtered robust median (rejects downward blink dips < 0.75 * raw_median instead
+  of discarding the lower 30% of relaxed open-eye samples, eliminating the 65th-percentile
+  upper-bias that caused Sticky CLOSED on RGB Dev evaluation).
 - Reports clear progress, sample counts, and explicit success/timeout failure status;
   never silently treats default fallback as a successful calibration.
 """
@@ -203,13 +205,18 @@ class BaselineCalibrator:
         return None
 
     @staticmethod
-    def _trimmed_upper_median(values: list[float], keep_upper_fraction: float = 0.70) -> float:
-        """Compute median of the upper fraction of EAR values to reject blink dips."""
-        arr = np.sort(np.asarray(values, dtype=np.float64))
-        n = len(arr)
-        keep_n = max(1, int(math.ceil(n * keep_upper_fraction)))
-        upper = arr[n - keep_n :]
-        return float(np.median(upper))
+    def _robust_open_eye_median(values: list[float], blink_dip_ratio: float = 0.75) -> float:
+        """Compute true open-eye median after rejecting downward blink dips (< 0.75 * raw_median).
+
+        Replaces upper-70% trimmed median (which biased baseline upward to ~65th percentile and
+        increased Sticky CLOSED false alarms on Eyeblink8 + Talking Face Dev evaluation).
+        """
+        arr = np.asarray(values, dtype=np.float64)
+        raw_med = float(np.median(arr))
+        non_blink = arr[arr >= blink_dip_ratio * raw_med]
+        if non_blink.size < max(5, int(0.30 * arr.size)):
+            return raw_med
+        return float(np.median(non_blink))
 
     def finalize(self, timed_out: bool = False) -> CalibrationProfile:
         """Finalize calibration using valid collected samples (or explicit failure fallback)."""
@@ -232,9 +239,9 @@ class BaselineCalibrator:
             )
             return self._profile
 
-        base_left = self._trimmed_upper_median(self._ear_left_samples)
-        base_right = self._trimmed_upper_median(self._ear_right_samples)
-        base_avg = self._trimmed_upper_median(self._ear_avg_samples)
+        base_left = self._robust_open_eye_median(self._ear_left_samples)
+        base_right = self._robust_open_eye_median(self._ear_right_samples)
+        base_avg = self._robust_open_eye_median(self._ear_avg_samples)
 
         threshold = float(np.clip(base_avg * self.multiplier, 0.10, 0.40))
 

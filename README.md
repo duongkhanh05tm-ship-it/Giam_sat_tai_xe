@@ -2,14 +2,15 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-ML-04` — Stage 2, nhánh `dms-ml-04`, checkpoint `DMS_ML_04_WAITING_FOR_RGB_ANNOTATION`):**
+> **Trạng thái hiện tại (`DMS-ML-04`, nhánh `dms-ml-04`, checkpoint `DMS_ML_04_READY_FOR_REVIEW`):**
 > - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `C`), cảnh báo 3 cấp (`1.2s / 2.0s / 4.0s`), recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/maximize/fullscreen giữ tỷ lệ.
-> - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không chứng minh hiệu năng webcam RGB.**
+> - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không đồng nhất với hiệu năng webcam RGB.**
 > - **Tích hợp SVM thời gian thực & UX (`DMS-ML-03` / `DMS-ML-03B`, `06f2410`):** Cắt Eye ROI giải phẫu, nạp mô hình đóng băng 1 lần có xác minh SHA-256, âm thanh 3 cấp kéo dài trên 1 worker duy nhất, Việt hóa HUD Unicode sắc nét, bộ khởi chạy Windows tối giản (`setup.bat`, `run.bat`).
-> - **Phân tích nguyên nhân gốc, sửa lỗi xác minh & công cụ đánh giá RGB (`DMS-ML-04`):**
->   - Sửa lỗi bỏ sót chớp mắt nhanh 1 frame ở 30 FPS (`blink_min_duration_sec=0.025s`, RED → GREEN).
->   - Tối ưu hóa bottleneck `fit_frame_to_window` 1080p từ `15.61 ms` xuống `1.04 ms` (`15.0×`, tái sử dụng 1 canvas giới hạn) và nội suy phóng to thumbnail ROI (`INTER_LINEAR`).
->   - Hoàn thiện quy trình thu thập/gán nhãn RGB (`docs/evaluation/RGB_EVALUATION_PROTOCOL.md`), template (`configs/rgb_annotation_template.json`) và bộ đánh giá offline EAR vs Frozen SVM (`src/evaluation/rgb_eval.py`). **Đang chờ video RGB gán nhãn thực tế trước khi chọn ứng viên ROI/calibration/hysteresis và Hybrid Fusion (`DMS-HYBRID-01`).**
+> - **Đánh giá RGB công khai, độ tin cậy nhận diện mắt & tối ưu độ trễ (`DMS-ML-04`):**
+>   - Tích hợp 2 bộ video RGB công khai có nhãn sẵn (**Eyeblink8** & **Talking Face**, GPL-3.0, lưu trong `data/external_rgb/` gitignored), chia tách độc lập chủ thể (`0` subject overlap): **Dev** (`3` subjects, `5` videos, `46,365` annotated frames, `283` blinks) và **Locked Test** (`2` unseen subjects, `4` videos, `29,627` frames, khóa hoàn toàn).
+>   - **Sửa lỗi Sticky CLOSED bằng bằng chứng trên 5/5 video Dev (`A3`):** Thay median phần trên 70% bằng trung vị lọc chớp mắt (`_robust_open_eye_median`) cùng `ear_calibration_multiplier=0.70`, `ear_hysteresis_margin=0.015` — cải thiện EAR `Macro F1` từ `0.7096 -> 0.8299` (`+12.03%`), giảm `OPEN FPR` `6.58% -> 2.62%` (`-60.2%`), giảm cảnh báo nhầm `L1` `40 -> 15` (`-62.5%`), giảm `Sticky CLOSED` `1,992 -> 661` frames (`-66.8%`), nâng `Blink F1` `0.8271 -> 0.8922`, giữ `CLOSED Recall = 99.41%`.
+>   - **Kiểm định Eye ROI cho Frozen SVM:** Giữ nguyên `padding_scale=1.60` có căn chỉnh roll (`Macro F1 = 0.8861`, `OPEN FPR = 1.16%`, chỉ `1` cảnh báo nhầm trong `26.44` phút); bác bỏ cắt hẹp `1.35/1.20` do làm bùng nổ cảnh báo nhầm lên `52–87`.
+>   - Sửa lỗi bỏ sót chớp mắt nhanh 1 frame ở 30 FPS (`blink_min_duration_sec=0.025s`, không gây tăng blink giả trên 46,365 frame Dev), tối ưu `fit_frame_to_window` 1080p từ `15.61 ms -> 1.04 ms` (`15.0×`) và nội suy phóng to thumbnail ROI (`INTER_LINEAR`).
 
 ---
 
@@ -118,11 +119,11 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 # Benchmark hiệu năng pipeline (EAR / SVM / Compare / Unicode HUD / Audio)
 .\.venv\Scripts\python.exe -m src.ml.benchmark_pipeline
 
-# DMS-ML-04: Đánh giá offline EAR vs Frozen SVM trên video RGB đã gán nhãn
-.\.venv\Scripts\python.exe -m src.evaluation.rgb_eval --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json --out artifacts/evaluation/rgb_dev_s01_001_report.json
+# DMS-ML-04: Chạy thực nghiệm EAR vs Frozen SVM trên 5 video DEV công khai (Eyeblink8 + Talking Face)
+.\.venv\Scripts\python.exe -m src.evaluation.run_external_rgb_experiments --out artifacts/evaluation/external_rgb_dev_experiments.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (86 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (88 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -140,8 +141,8 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng và tích hợp suy luận thời gian thực.
-- `src/evaluation/rgb_annotator.py` & `src/evaluation/rgb_eval.py`: Công cụ gán nhãn video RGB cục bộ bằng phím nóng (không cần viết JSON) và bộ đánh giá offline so sánh Method A (EAR) vs Method B (Frozen HOG+SVM) (`DMS-ML-04`).
-- `tests/`: **86 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `13` DMS-ML-04 blink/latency/RGB evaluator & annotator).
+- `src/evaluation/`: `external_rgb_adapter.py` (adapter `.tag` v1.1 + chia tập subject-disjoint Eyeblink8/Talking Face), `run_external_rgb_experiments.py` (khung thực nghiệm Dev tái lập), `rgb_eval.py` & `rgb_annotator.py` (công cụ đánh giá & gán nhãn tùy chọn) (`DMS-ML-04`).
+- `tests/`: **88 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 blink/latency/robust calibration/external RGB adapter & evaluator).
 
 ---
 
