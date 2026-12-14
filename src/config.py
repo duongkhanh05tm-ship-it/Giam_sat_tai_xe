@@ -47,6 +47,9 @@ class BaselineConfig:
     evidence_decay_lost_rate: float = 1.0
     tracking_lost_grace_sec: float = 0.3
     max_dt_sec: float = 0.25
+    black_frame_mean_thresh: float = 5.0
+    black_frame_std_thresh: float = 2.0
+    black_frame_duration_sec: float = 1.0
 
     # Experimental head-pose distraction settings (R05: disabled by default)
     enable_head_pose_warning: bool = False

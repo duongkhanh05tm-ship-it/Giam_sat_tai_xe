@@ -23,7 +23,8 @@ from src.face_metrics import (
     head_pose_from_transform_matrix,
     mouth_aspect_ratio,
 )
-from src.hud import COLOR_DANGER, COLOR_OK, resolve_metric_bar_color
+from src.hud import COLOR_DANGER, COLOR_OK, fit_frame_to_window, resolve_metric_bar_color
+from src.video_source import is_black_frame
 
 
 @dataclass
@@ -173,6 +174,37 @@ class TestMetricsAndCalibration(unittest.TestCase):
         self.assertIsNotNone(fallback)
         self.assertFalse(fallback.calibrated)
         self.assertAlmostEqual(fallback.ear_threshold, 0.23, places=4)
+
+    def test_fit_frame_to_window_preserves_aspect_ratio_without_distortion(self) -> None:
+        # 640x480 (4:3) white source frame
+        src = np.full((480, 640, 3), 255, dtype=np.uint8)
+
+        # Widescreen 1280x720 (16:9): height fits 720, width scales uniformly to 960 (160px pillarbox each side)
+        wide = fit_frame_to_window(src, 1280, 720, background=(0, 0, 0))
+        self.assertEqual(wide.shape, (720, 1280, 3))
+        self.assertTrue(np.all(wide[:, :155] == 0))      # left pillarbox
+        self.assertTrue(np.all(wide[:, 1125:] == 0))     # right pillarbox
+        self.assertTrue(np.all(wide[:, 165:1115] == 255))  # undistorted 4:3 content
+
+        # Tall narrow 400x800: width fits 400, height scales uniformly to 300 (250px letterbox top/bottom)
+        tall = fit_frame_to_window(src, 400, 800, background=(0, 0, 0))
+        self.assertEqual(tall.shape, (800, 400, 3))
+        self.assertTrue(np.all(tall[:245, :] == 0))
+        self.assertTrue(np.all(tall[555:, :] == 0))
+        self.assertTrue(np.all(tall[255:545, :] == 255))
+
+        # Invalid/minimized dimensions return original frame safely
+        self.assertEqual(fit_frame_to_window(src, 0, 0).shape, (480, 640, 3))
+
+    def test_is_black_frame_distinguishes_shutter_from_textured_scene(self) -> None:
+        pure_black = np.zeros((240, 320, 3), dtype=np.uint8)
+        dark_shutter = np.full((240, 320, 3), 2, dtype=np.uint8)
+        dim_textured = np.zeros((240, 320, 3), dtype=np.uint8)
+        dim_textured[50:190, 80:240] = 35  # dark room with visible object
+
+        self.assertTrue(is_black_frame(pure_black))
+        self.assertTrue(is_black_frame(dark_shutter))
+        self.assertFalse(is_black_frame(dim_textured))
 
 
 if __name__ == "__main__":

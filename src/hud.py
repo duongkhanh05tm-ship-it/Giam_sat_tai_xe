@@ -30,6 +30,35 @@ COLOR_MUTED = (130, 130, 130)
 COLOR_WHITE = (245, 245, 245)
 
 
+def fit_frame_to_window(
+    frame: np.ndarray,
+    target_w: int,
+    target_h: int,
+    background: tuple[int, int, int] = (15, 15, 15),
+) -> np.ndarray:
+    """Scale frame uniformly with letterboxing so resizing/maximize never distorts aspect ratio."""
+    h, w = frame.shape[:2]
+    tw = int(target_w)
+    th = int(target_h)
+    if tw <= 0 or th <= 0 or h <= 0 or w <= 0:
+        return frame
+    if tw == w and th == h:
+        return frame
+
+    scale = min(tw / float(w), th / float(h))
+    new_w = max(1, min(tw, int(round(w * scale))))
+    new_h = max(1, min(th, int(round(h * scale))))
+    interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
+    resized = cv2.resize(frame, (new_w, new_h), interpolation=interp)
+
+    canvas = np.empty((th, tw, 3), dtype=frame.dtype)
+    canvas[:] = background
+    offset_x = (tw - new_w) // 2
+    offset_y = (th - new_h) // 2
+    canvas[offset_y : offset_y + new_h, offset_x : offset_x + new_w] = resized
+    return canvas
+
+
 def draw_filled_rect(
     img: np.ndarray,
     x1: int,
@@ -129,7 +158,13 @@ def draw_hud(
     draw_filled_rect(img, 0, 0, w, banner_h, (20, 20, 20), alpha=0.75)
 
     # Top-left: FPS & Tracking status (independent branch R01)
-    trk_col = COLOR_OK if snapshot.tracking_status == "TRACKING_OK" else COLOR_MUTED
+    trk_col = (
+        COLOR_OK
+        if snapshot.tracking_status == "TRACKING_OK"
+        else COLOR_WARN
+        if snapshot.tracking_status == "CAMERA_BLACK_FRAME"
+        else COLOR_MUTED
+    )
     cv2.putText(img, f"TRACKING: {snapshot.tracking_status}", (10, 20), FONT, 0.48, trk_col, 1)
     cv2.putText(img, f"FPS: {fps:.1f}  |  Blinks: {snapshot.blink_count}", (10, 42), FONT, 0.48, (200, 200, 200), 1)
 
@@ -232,6 +267,12 @@ def draw_hud(
         cv2.putText(
             img, "DISTRACTION_WARNING: Head deviation",
             (20, h - 16), FONT_BOLD, 0.68, (20, 20, 20), 2,
+        )
+    elif snapshot.tracking_status == "CAMERA_BLACK_FRAME":
+        draw_filled_rect(img, 0, h - 42, w, h, (0, 95, 165), alpha=0.88)
+        cv2.putText(
+            img, "CAMERA_BLACK_FRAME: Check camera shutter / video feed",
+            (20, h - 14), FONT, 0.56, COLOR_WHITE, 1,
         )
     elif snapshot.tracking_status == "TRACKING_LOST":
         draw_filled_rect(img, 0, h - 40, w, h, (70, 70, 70), alpha=0.85)

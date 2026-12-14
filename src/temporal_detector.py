@@ -35,6 +35,7 @@ class FrameMetricsInput:
     pitch_deg: Optional[float] = None
     yaw_deg: Optional[float] = None
     roll_deg: Optional[float] = None
+    is_black_frame: bool = False
     # Extension hooks for future ML phase (remain None in EAR baseline):
     svm_decision_score: Optional[float] = None
     svm_eye_label: Optional[int] = None
@@ -46,7 +47,7 @@ class DriverStateSnapshot:
 
     timestamp_sec: float
     dt_sec: float
-    tracking_status: str          # TRACKING_OK | TRACKING_LOST
+    tracking_status: str          # TRACKING_OK | TRACKING_LOST | CAMERA_BLACK_FRAME
     eye_state: str                # OPEN | CLOSED | UNKNOWN
     drowsiness_state: str         # NORMAL | PROLONGED_EYE_CLOSURE | DROWSINESS_WARNING
     head_state: str               # NORMAL | DISTRACTION_WARNING | EXPERIMENTAL_DISABLED | UNKNOWN
@@ -88,6 +89,7 @@ class DriverTemporalAnalyzer:
         self._closure_evidence_sec: float = 0.0
         self._head_deviation_sec: float = 0.0
         self._tracking_lost_sec: float = 0.0
+        self._black_frame_sec: float = 0.0
         self._blink_count: int = 0
 
     def reset(self) -> None:
@@ -98,6 +100,7 @@ class DriverTemporalAnalyzer:
         self._closure_evidence_sec = 0.0
         self._head_deviation_sec = 0.0
         self._tracking_lost_sec = 0.0
+        self._black_frame_sec = 0.0
         self._blink_count = 0
 
     def set_calibration(
@@ -144,9 +147,14 @@ class DriverTemporalAnalyzer:
         dt = self._compute_dt(obs.timestamp_sec)
         event = ""
 
+        if obs.is_black_frame:
+            self._black_frame_sec += dt
+        else:
+            self._black_frame_sec = 0.0
+
         # --- Branch 1: Tracking & Eye State (R01, R03) ---
         ear_avg: float | None = None
-        if obs.has_face:
+        if obs.has_face and not obs.is_black_frame:
             valid_ears = [
                 v for v in (obs.ear_left, obs.ear_right)
                 if v is not None and math.isfinite(v)
@@ -155,11 +163,19 @@ class DriverTemporalAnalyzer:
                 ear_avg = float(sum(valid_ears) / len(valid_ears))
 
         if not obs.has_face or ear_avg is None:
-            tracking_status = "TRACKING_LOST"
+            if (
+                obs.is_black_frame
+                and self._black_frame_sec >= self.config.black_frame_duration_sec
+            ):
+                tracking_status = "CAMERA_BLACK_FRAME"
+                event = "camera_black_frame"
+            else:
+                tracking_status = "TRACKING_LOST"
+                event = "tracking_lost"
             eye_state = "UNKNOWN"
             self._tracking_lost_sec += dt
 
-            # R03: NEVER add tracking-gap time to closed duration or evidence.
+            # R03: NEVER add tracking-gap or black-frame time to closed duration or evidence.
             self._observed_closed_sec = 0.0
             if self._tracking_lost_sec > self.config.tracking_lost_grace_sec:
                 self._closure_evidence_sec = max(
@@ -168,7 +184,6 @@ class DriverTemporalAnalyzer:
                 )
             self._head_deviation_sec = max(0.0, self._head_deviation_sec - dt)
             self._last_eye_state = "UNKNOWN"
-            event = "tracking_lost"
         else:
             tracking_status = "TRACKING_OK"
             self._tracking_lost_sec = 0.0

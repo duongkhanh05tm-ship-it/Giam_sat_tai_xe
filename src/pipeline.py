@@ -37,10 +37,13 @@ from src.face_metrics import (
     head_pose_from_transform_matrix,
     mouth_aspect_ratio,
 )
-from src.hud import draw_eye_contours, draw_hud
+from src.hud import draw_eye_contours, draw_hud, fit_frame_to_window
 from src.session_logger import SessionLogger, close_runtime_logger, setup_runtime_logger
 from src.temporal_detector import DriverTemporalAnalyzer, FrameMetricsInput
-from src.video_source import VideoSource
+from src.video_source import VideoSource, is_black_frame
+
+
+WINDOW_NAME = "Giam Sat Tai Xe - EAR Baseline"
 
 
 @dataclass
@@ -111,6 +114,8 @@ def run_baseline_monitor(
 
     frame_times: deque[float] = deque(maxlen=30)
     fps = 0.0
+    window_initialized = False
+    is_fullscreen = False
 
     try:
         video = VideoSource(
@@ -140,6 +145,11 @@ def run_baseline_monitor(
 
             frame = packet.frame
             h, w = frame.shape[:2]
+            black_frame = is_black_frame(
+                frame,
+                mean_thresh=cfg.black_frame_mean_thresh,
+                std_thresh=cfg.black_frame_std_thresh,
+            )
 
             # Always run MediaPipe on unflipped frame for consistent anatomical landmarks
             face_obs = landmarker.detect_video_frame(frame, packet.timestamp_ms)
@@ -200,6 +210,7 @@ def run_baseline_monitor(
                 pitch_deg=pitch,
                 yaw_deg=yaw,
                 roll_deg=roll,
+                is_black_frame=black_frame,
             )
             snapshot = analyzer.update(metrics_in)
 
@@ -230,6 +241,11 @@ def run_baseline_monitor(
             frames_processed += 1
 
             if not headless:
+                if not window_initialized:
+                    cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+                    cv2.resizeWindow(WINDOW_NAME, w, h)
+                    window_initialized = True
+
                 display = frame
                 if show_contours:
                     draw_eye_contours(display, left_contour, right_contour, snapshot.eye_state)
@@ -249,7 +265,16 @@ def run_baseline_monitor(
                         else None
                     ),
                 )
-                cv2.imshow("Giam Sat Tai Xe - EAR Baseline", display)
+
+                rendered = display
+                try:
+                    _wx, _wy, win_w, win_h = cv2.getWindowImageRect(WINDOW_NAME)
+                    if win_w > 0 and win_h > 0:
+                        rendered = fit_frame_to_window(display, win_w, win_h)
+                except Exception:
+                    rendered = display
+
+                cv2.imshow(WINDOW_NAME, rendered)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q") or key == 27:
                     break
@@ -258,6 +283,19 @@ def run_baseline_monitor(
                     app_logger.info("Runtime counters reset by user.")
                 elif key == ord("c"):
                     show_contours = not show_contours
+                elif key in (ord("f"), ord("F")):
+                    is_fullscreen = not is_fullscreen
+                    try:
+                        mode = cv2.WINDOW_FULLSCREEN if is_fullscreen else cv2.WINDOW_NORMAL
+                        cv2.setWindowProperty(WINDOW_NAME, cv2.WND_PROP_FULLSCREEN, mode)
+                    except Exception as exc:
+                        app_logger.warning("Fullscreen toggle not supported by backend: %s", exc)
+
+                try:
+                    if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
+                        break
+                except Exception:
+                    pass
 
         # If calibration did not finish before short stream ended, finalize safely
         if calibrator is not None and not calibrator.is_finished:

@@ -216,6 +216,46 @@ class TestTemporalDetector(unittest.TestCase):
 
             alerter.close()
 
+    def test_sustained_black_frame_distinct_from_no_face_and_preserves_r03(self) -> None:
+        cfg = self._make_config()
+        cfg.black_frame_duration_sec = 1.0
+        analyzer = DriverTemporalAnalyzer(cfg)
+
+        # Normal bright/textured frame without face -> TRACKING_LOST (never CAMERA_BLACK_FRAME)
+        t = 0.0
+        for _ in range(15):
+            snap = analyzer.update(
+                FrameMetricsInput(timestamp_sec=t, has_face=False, is_black_frame=False)
+            )
+            self.assertEqual(snap.tracking_status, "TRACKING_LOST")
+            self.assertEqual(snap.eye_state, "UNKNOWN")
+            self.assertEqual(snap.observed_closed_sec, 0.0)
+            t += 0.1
+
+        # Sustained black frames for >= 1.0s -> transitions to CAMERA_BLACK_FRAME, still R03 safe
+        statuses = []
+        for _ in range(13):
+            snap = analyzer.update(
+                FrameMetricsInput(timestamp_sec=t, has_face=False, is_black_frame=True)
+            )
+            statuses.append(snap.tracking_status)
+            self.assertEqual(snap.eye_state, "UNKNOWN")
+            self.assertEqual(snap.observed_closed_sec, 0.0)
+            self.assertEqual(snap.closure_evidence_sec, 0.0)
+            self.assertEqual(snap.drowsiness_state, "NORMAL")
+            t += 0.1
+
+        self.assertEqual(statuses[-1], "CAMERA_BLACK_FRAME")
+
+        # Recovery when camera returns a valid face frame
+        snap_rec = analyzer.update(
+            FrameMetricsInput(
+                timestamp_sec=t, has_face=True, ear_left=0.31, ear_right=0.31, is_black_frame=False
+            )
+        )
+        self.assertEqual(snap_rec.tracking_status, "TRACKING_OK")
+        self.assertEqual(snap_rec.eye_state, "OPEN")
+
 
 if __name__ == "__main__":
     unittest.main()

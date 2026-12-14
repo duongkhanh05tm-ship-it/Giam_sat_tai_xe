@@ -19,6 +19,22 @@ import numpy as np
 DEFAULT_VIDEO_FALLBACK_FPS = 30.0
 
 
+def is_black_frame(
+    frame: np.ndarray | None,
+    mean_thresh: float = 5.0,
+    std_thresh: float = 2.0,
+) -> bool:
+    """Return True if frame is completely or near-uniformly black (e.g., closed shutter)."""
+    if frame is None or frame.size == 0:
+        return True
+    arr = np.asarray(frame)
+    mean_val = float(arr.mean())
+    if mean_val > float(mean_thresh):
+        return False
+    std_val = float(arr.std())
+    return std_val <= float(std_thresh)
+
+
 @dataclass
 class FramePacket:
     """Captured frame paired with monotonic/source timing metadata."""

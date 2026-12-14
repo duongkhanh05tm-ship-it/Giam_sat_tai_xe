@@ -393,6 +393,54 @@ class TestLandmarkerAndIO(unittest.TestCase):
             )
             alerter.close()
 
+    def test_19_resizable_window_and_fullscreen_toggle_preserve_aspect_ratio(self) -> None:
+        """Verify cv2.namedWindow uses WINDOW_NORMAL, letterboxes resized HUD, and supports 'f' toggle."""
+        face_bgr = cv2.cvtColor(skdata.astronaut(), cv2.COLOR_RGB2BGR)
+        mock_cap = mock.MagicMock()
+        mock_cap.isOpened.return_value = True
+        mock_cap.get.return_value = 30.0
+        mock_cap.read.side_effect = [
+            (True, face_bgr.copy()),
+            (True, face_bgr.copy()),
+            (False, None),
+        ]
+
+        cfg = BaselineConfig(model_path=str(MODEL_FILE), enable_audio=False)
+        shown_frames: list[np.ndarray] = []
+
+        with (
+            mock.patch("cv2.VideoCapture", return_value=mock_cap),
+            mock.patch("cv2.namedWindow") as mock_named,
+            mock.patch("cv2.resizeWindow") as mock_resize,
+            mock.patch("cv2.getWindowImageRect", return_value=(0, 0, 1280, 720)),
+            mock.patch("cv2.imshow", side_effect=lambda _name, img: shown_frames.append(img)),
+            mock.patch("cv2.waitKey", side_effect=[ord("f"), ord("q")]),
+            mock.patch("cv2.setWindowProperty") as mock_set_prop,
+            mock.patch("cv2.getWindowProperty", return_value=1.0),
+            mock.patch("cv2.destroyAllWindows"),
+        ):
+            summary = run_baseline_monitor(
+                source=0,
+                config=cfg,
+                enable_log=False,
+                headless=False,
+                max_frames=2,
+            )
+
+        self.assertEqual(summary.frames_processed, 2)
+        self.assertGreaterEqual(summary.faces_detected, 1)
+        mock_named.assert_called_once()
+        _win_name, flags = mock_named.call_args.args
+        self.assertEqual(flags, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+        mock_resize.assert_called_once_with(_win_name, 512, 512)
+        # Displayed frame is letterboxed to resized window (720x1280) without stretching 512x512 face
+        self.assertEqual(len(shown_frames), 2)
+        self.assertEqual(shown_frames[0].shape, (720, 1280, 3))
+        # Pressing 'f' toggles fullscreen via WND_PROP_FULLSCREEN
+        mock_set_prop.assert_called_once_with(
+            _win_name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
