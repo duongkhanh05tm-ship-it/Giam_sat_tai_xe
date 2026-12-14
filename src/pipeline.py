@@ -243,6 +243,11 @@ def run_baseline_monitor(
                     mar_threshold=cfg.mar_threshold_experimental,
                     calibration_progress=cal_progress,
                     calibrated=bool(calibration_profile and calibration_profile.calibrated),
+                    calibration_status=(
+                        ("OK" if calibration_profile.calibrated else "FAILED")
+                        if calibration_profile is not None
+                        else None
+                    ),
                 )
                 cv2.imshow("Giam Sat Tai Xe - EAR Baseline", display)
                 key = cv2.waitKey(1) & 0xFF
@@ -271,6 +276,11 @@ def run_baseline_monitor(
             calibration=calibration_profile,
             audio_backend=alerter.backend_name,
         )
+    except Exception:
+        app_logger.exception(
+            "Unhandled runtime error in baseline monitor (frames=%d).", frames_processed
+        )
+        raise
     finally:
         alerter.close()
         if session_logger is not None:

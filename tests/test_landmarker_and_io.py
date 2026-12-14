@@ -15,11 +15,15 @@ from unittest import mock
 
 import cv2
 import numpy as np
+from skimage import data as skdata
 
 import main as app_main
+from src.alert_system import AlertSystem
 from src.analyze_session import analyze_session
+from src.calibration import BaselineCalibrator
 from src.config import BaselineConfig
 from src.face_landmarker import MediaPipeFaceLandmarker
+from src.hud import draw_hud
 from src.pipeline import run_baseline_monitor
 from src.session_logger import SessionLogger
 from src.temporal_detector import DriverStateSnapshot, DriverTemporalAnalyzer, FrameMetricsInput
@@ -258,6 +262,136 @@ class TestLandmarkerAndIO(unittest.TestCase):
             self.assertEqual(rc, 0)
             csv_files = list(Path(tmp).glob("session_*.csv"))
             self.assertEqual(len(csv_files), 1)
+
+    def test_17_real_face_inference_calibration_and_tracking_recovery_integration(self) -> None:
+        """Integration test with real FaceLandmarker on public-domain face (skimage.data.astronaut)."""
+        face_bgr = cv2.cvtColor(skdata.astronaut(), cv2.COLOR_RGB2BGR)
+        blank_bgr = np.zeros_like(face_bgr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            vid_path = Path(tmp) / "real_face_sequence.avi"
+            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+            writer = cv2.VideoWriter(str(vid_path), fourcc, 10.0, (512, 512))
+            self.assertTrue(writer.isOpened())
+            try:
+                # 15 frames with real face (1.5s calibration) -> 5 blank frames (TRACKING_LOST) -> 5 face frames (recovery)
+                for _ in range(15):
+                    writer.write(face_bgr)
+                for _ in range(5):
+                    writer.write(blank_bgr)
+                for _ in range(5):
+                    writer.write(face_bgr)
+            finally:
+                writer.release()
+
+            cfg = BaselineConfig(
+                model_path=str(MODEL_FILE),
+                log_dir=tmp,
+                enable_audio=False,
+                calibration_duration_sec=1.0,
+                calibration_min_samples=8,
+                csv_log_interval_sec=0.0,
+            )
+            summary = run_baseline_monitor(
+                source=str(vid_path),
+                config=cfg,
+                run_calibration=True,
+                enable_log=True,
+                headless=True,
+            )
+
+            self.assertEqual(summary.frames_processed, 25)
+            self.assertGreaterEqual(summary.faces_detected, 18)
+            self.assertIsNotNone(summary.calibration)
+            self.assertTrue(summary.calibration.calibrated)
+            self.assertGreater(summary.calibration.ear_base_avg, 0.25)
+            self.assertGreater(summary.calibration.ear_threshold, 0.18)
+
+            with Path(summary.log_path).open("r", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            tracking_seq = [r["tracking_status"] for r in rows]
+            self.assertIn("TRACKING_OK", tracking_seq)
+            self.assertIn("TRACKING_LOST", tracking_seq)
+            # Confirm recovery: TRACKING_OK appears again after TRACKING_LOST
+            first_lost = tracking_seq.index("TRACKING_LOST")
+            self.assertIn("TRACKING_OK", tracking_seq[first_lost + 1 :])
+
+    def test_18_full_eye_closure_warning_to_audio_and_hud_path(self) -> None:
+        """End-to-end data path: Calibration -> Blink -> Prolonged Closure -> Warning -> Audio + HUD."""
+        cfg = BaselineConfig(
+            ear_threshold_default=0.23,
+            prolonged_closure_sec=1.2,
+            drowsiness_warning_sec=2.0,
+            calibration_duration_sec=1.0,
+            calibration_min_samples=8,
+        )
+        cal = BaselineCalibrator(duration_sec=1.0, min_samples=8, multiplier=0.75)
+        profile = None
+        for i in range(12):
+            res = cal.add_sample(i * 0.1, 0.28, 0.28, head_pose=(5.0, 4.0, -2.0))
+            if res is not None:
+                profile = res
+                break
+        self.assertIsNotNone(profile)
+        self.assertTrue(profile.calibrated)
+
+        analyzer = DriverTemporalAnalyzer(cfg, ear_threshold=profile.ear_threshold)
+        fake_now = [0.0]
+        fake_sd = mock.MagicMock()
+        fake_sd.query_devices.return_value = [{"name": "Mock Speaker"}]
+
+        canvas = np.zeros((480, 640, 3), dtype=np.uint8)
+        with mock.patch.dict("sys.modules", {"sounddevice": fake_sd}):
+            alerter = AlertSystem(cooldown_sec=2.0, enable_audio=True, clock=lambda: fake_now[0])
+            t = 0.0
+            level1_fired = False
+            level2_fired = False
+            for step in range(40):
+                t = step * 0.1
+                fake_now[0] = t
+                # 0.0-0.4s open, 0.5-0.7s short blink, 0.8-1.1s open, 1.2-3.9s prolonged eye closure
+                if 0.5 <= t <= 0.7:
+                    ear = 0.05
+                elif t >= 1.2:
+                    ear = 0.03
+                else:
+                    ear = 0.28
+
+                snap = analyzer.update(
+                    FrameMetricsInput(timestamp_sec=t, has_face=True, ear_left=ear, ear_right=ear)
+                )
+                if snap.alert_level > 0:
+                    fired = alerter.trigger(snap.alert_level)
+                    if fired and snap.alert_level == 1:
+                        level1_fired = True
+                    if fired and snap.alert_level == 2:
+                        level2_fired = True
+                else:
+                    alerter.clear()
+
+                draw_hud(
+                    canvas,
+                    snap,
+                    fps=30.0,
+                    mar_threshold=cfg.mar_threshold_experimental,
+                    calibrated=profile.calibrated,
+                    calibration_status="OK",
+                )
+
+            self.assertTrue(level1_fired)
+            self.assertTrue(level2_fired)
+            alerter.flush_pending_audio()
+            self.assertGreaterEqual(fake_sd.play.call_count, 2)
+            # Also verify FAILED calibration HUD renders cleanly without exceptions
+            draw_hud(
+                canvas,
+                snap,
+                fps=30.0,
+                mar_threshold=cfg.mar_threshold_experimental,
+                calibrated=False,
+                calibration_status="FAILED",
+            )
+            alerter.close()
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import traceback
 from typing import Sequence
 
 from src.config import BaselineConfig, DEFAULT_CONFIG_PATH
@@ -109,6 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         return 1
 
     print("=" * 52)

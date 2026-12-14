@@ -8,6 +8,9 @@ from __future__ import annotations
 import math
 import time
 import unittest
+from unittest import mock
+
+import numpy as np
 
 from src.alert_system import AlertSystem
 from src.config import BaselineConfig
@@ -174,6 +177,44 @@ class TestTemporalDetector(unittest.TestCase):
         elapsed = time.perf_counter() - t0
         self.assertLess(elapsed, 0.05)
         alerter.close()
+
+    def test_alert_system_sounddevice_ndarray_tone_no_ambiguous_truth_value(self) -> None:
+        """Regression test for DMS-BASE-02: np.ndarray in `or` caused ValueError on alert."""
+        fake_now = [10.0]
+        fake_sd = mock.MagicMock()
+        fake_sd.query_devices.return_value = [{"name": "Mock Speaker"}]
+
+        with mock.patch.dict("sys.modules", {"sounddevice": fake_sd}):
+            alerter = AlertSystem(cooldown_sec=2.0, enable_audio=True, clock=lambda: fake_now[0])
+            self.assertEqual(alerter.backend_name, "sounddevice")
+
+            # Trigger level 1 (PROLONGED_EYE_CLOSURE) — previously crashed with ambiguous truth ValueError
+            self.assertTrue(alerter.trigger(1))
+            alerter.flush_pending_audio()
+            self.assertEqual(fake_sd.play.call_count, 1)
+            wave1 = fake_sd.play.call_args_list[0].args[0]
+            self.assertIsInstance(wave1, np.ndarray)
+            self.assertEqual(wave1.shape, (9702,))
+            self.assertFalse(fake_sd.play.call_args_list[0].kwargs["blocking"])
+
+            # Escalate to level 2 (DROWSINESS_WARNING)
+            fake_now[0] = 10.5
+            self.assertTrue(alerter.trigger(2))
+            alerter.flush_pending_audio()
+            self.assertEqual(fake_sd.play.call_count, 2)
+            wave2 = fake_sd.play.call_args_list[1].args[0]
+            self.assertIsInstance(wave2, np.ndarray)
+            self.assertEqual(wave2.shape, (18522,))
+
+            # Unknown level falls back cleanly to level 1 waveform
+            fake_now[0] = 15.0
+            self.assertTrue(alerter.trigger(99))
+            alerter.flush_pending_audio()
+            self.assertEqual(fake_sd.play.call_count, 3)
+            wave_fb = fake_sd.play.call_args_list[2].args[0]
+            self.assertEqual(wave_fb.shape, (9702,))
+
+            alerter.close()
 
 
 if __name__ == "__main__":

@@ -54,6 +54,8 @@ class AlertSystem:
         self._winsound = None
         self._tones: dict[int, np.ndarray] = {}
         self._sample_rate: int = 44100
+        self._play_lock = threading.Lock()
+        self._last_worker: threading.Thread | None = None
         self._winsound_busy = threading.Event()
 
         if self.enable_audio:
@@ -124,13 +126,22 @@ class AlertSystem:
 
     def _play_nonblocking(self, level: int) -> None:
         if self._backend == "sounddevice" and self._sd is not None:
-            wave = self._tones.get(level) or self._tones.get(1)
+            wave = self._tones.get(level)
+            if wave is None:
+                wave = self._tones.get(1)
             if wave is None:
                 return
-            try:
-                self._sd.play(wave, samplerate=self._sample_rate, blocking=False)
-            except Exception as exc:
-                logger.warning("sounddevice playback failed: %s", exc)
+
+            def _sd_worker() -> None:
+                with self._play_lock:
+                    try:
+                        self._sd.play(wave, samplerate=self._sample_rate, blocking=False)
+                    except Exception as exc:
+                        logger.warning("sounddevice playback failed: %s", exc)
+
+            worker = threading.Thread(target=_sd_worker, daemon=True)
+            self._last_worker = worker
+            worker.start()
             return
 
         if self._backend == "winsound" and self._winsound is not None:
@@ -156,8 +167,15 @@ class AlertSystem:
             self.current_level = 0
             self._last_alert_level = 0
 
+    def flush_pending_audio(self, timeout_sec: float = 1.0) -> None:
+        """Wait briefly for the latest audio dispatch thread (useful for tests/cleanup)."""
+        worker = self._last_worker
+        if worker is not None and worker.is_alive():
+            worker.join(timeout=timeout_sec)
+
     def close(self) -> None:
         self.clear()
+        self.flush_pending_audio(timeout_sec=1.0)
         if self._backend == "sounddevice" and self._sd is not None:
             try:
                 self._sd.stop()

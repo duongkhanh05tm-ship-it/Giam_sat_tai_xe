@@ -119,6 +119,7 @@ def draw_hud(
     mar_threshold: float,
     calibration_progress: float | None = None,
     calibrated: bool = False,
+    calibration_status: str | None = None,
 ) -> None:
     """Render decoupled baseline monitoring HUD in place."""
     h, w = img.shape[:2]
@@ -149,8 +150,16 @@ def draw_hud(
     sb_x = 12
     y0 = banner_h + 22
 
-    cal_tag = "PERSONAL" if calibrated else "DEFAULT(EXP)"
-    cv2.putText(img, f"EAR ({cal_tag})", (sb_x, y0), FONT, 0.44, (190, 210, 230), 1)
+    if calibration_status == "FAILED":
+        cal_tag = "CAL:FAIL->DEF"
+        cal_col = COLOR_WARN
+    elif calibration_status == "OK" or calibrated:
+        cal_tag = "CAL:OK"
+        cal_col = COLOR_OK
+    else:
+        cal_tag = "DEFAULT(EXP)"
+        cal_col = (190, 210, 230)
+    cv2.putText(img, f"EAR ({cal_tag})", (sb_x, y0), FONT, 0.42, cal_col, 1)
     draw_metric_bar(
         img, sb_x, y0 + 18, "L-EAR", snapshot.ear_left,
         0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
@@ -186,7 +195,7 @@ def draw_hud(
             (sb_x, y0 + 206), FONT, 0.42, (180, 180, 180), 1,
         )
 
-    # Calibration banner if active
+    # Calibration banner if active or if requested calibration fell back to default
     if calibration_progress is not None and calibration_progress < 1.0:
         pct = int(calibration_progress * 100)
         draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.85)
@@ -195,6 +204,14 @@ def draw_hud(
             f"CALIBRATING (Look straight, eyes open)... {pct}%",
             (sb_w + 12, banner_h + 23),
             FONT, 0.52, COLOR_WHITE, 1,
+        )
+    elif calibration_status == "FAILED":
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 30, (0, 120, 180), alpha=0.82)
+        cv2.putText(
+            img,
+            f"CALIBRATION FAILED -> Using default EAR threshold ({snapshot.ear_threshold:.3f})",
+            (sb_w + 10, banner_h + 20),
+            FONT, 0.44, COLOR_WHITE, 1,
         )
 
     # Bottom warning banner (R02 scientific labels)
