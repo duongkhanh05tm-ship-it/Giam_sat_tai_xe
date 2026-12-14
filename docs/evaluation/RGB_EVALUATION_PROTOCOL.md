@@ -43,7 +43,21 @@ data/local_rgb/
 - **`prolonged_closure_events`:** Mốc `[start_sec, end_sec]` cho từng đợt nhắm mắt kéo dài (`>= 1.2s`).
 - **`context_segments`:** Nhãn ngữ cảnh phục vụ phân tích lỗi (`mild_squint`, `strong_squint`, `yawn_open`, `yawn_closed`, `head_pitch_up`, `head_pitch_down`, `head_roll`, `head_yaw`, `lighting_side`, `glasses`, ...).
 
-## 6. Lệnh chạy đánh giá offline (Method A EAR vs Method B Frozen SVM)
+## 6. Công cụ gán nhãn cục bộ không cần viết JSON (`src/evaluation/rgb_annotator.py`)
+Owner chạy trực tiếp 3 lệnh sau để mở cửa sổ xem từng video ở tốc độ `0.5x` (hoặc từng frame `[A]/[D]`), bấm phím nóng để đánh dấu `[2]` Nhắm mắt (`CLOSED`), `[B]` Chớp mắt (`Blink`), `[3]` `UNKNOWN`, `[4..8]` Ngữ cảnh và bấm `[S]` để tự xuất JSON hợp lệ (tuyệt đối không hiển thị EAR/SVM khi gán nhãn):
+
+```powershell
+# 1) Gán nhãn Dev 001 (113.4s)
+.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/dev/videos/rgb_dev_s01_001.mp4 --split dev
+
+# 2) Gán nhãn Dev 002 (96.5s)
+.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/dev/videos/rgb_dev_s01_002.mp4 --split dev
+
+# 3) Gán nhãn Test 001 (91.0s — chỉ dùng đánh giá cuối cùng, không dùng tuning)
+.\.venv\Scripts\python.exe -m src.evaluation.rgb_annotator --video data/local_rgb/test/videos/rgb_test_s01_001.mp4 --split test
+```
+
+## 7. Lệnh chạy đánh giá offline (Method A EAR vs Method B Frozen SVM)
 ```powershell
 # Đánh giá một phiên RGB đã gán nhãn
 .\.venv\Scripts\python.exe -m src.evaluation.rgb_eval `

@@ -341,6 +341,57 @@ class TestDMSML04RGBEvaluationHarness(unittest.TestCase):
             self.assertEqual(report["method_a_ear"]["frame_metrics"]["gt_known_frames"], 6)
             self.assertEqual(report["method_b_frozen_svm"]["frame_metrics"]["gt_known_frames"], 6)
 
+    def test_04_local_annotator_timeline_intervals_blinks_undo_and_json_roundtrip(self) -> None:
+        import tempfile
+        from src.evaluation.rgb_annotator import AnnotationTimeline
+
+        tl = AnnotationTimeline(
+            session_id="rgb_dev_s01_001",
+            split="dev",
+            subject_id="S01",
+            video_path_rel="../videos/rgb_dev_s01_001.mp4",
+            duration_sec=30.0,
+            fps=30.0,
+        )
+        # Default timeline is 100% OPEN
+        self.assertEqual(tl.state_at(5.0), "OPEN")
+
+        # Mark a 2.5s prolonged closure [10.0, 12.5]
+        tl.toggle_state_mark("CLOSED", 10.0)
+        tl.toggle_state_mark("CLOSED", 12.5)
+        self.assertEqual(tl.state_at(11.0), "CLOSED")
+        self.assertEqual(tl.state_at(13.0), "OPEN")
+
+        # Mark a 100ms blink [5.0, 5.1]
+        tl.toggle_blink_mark(5.0)
+        tl.toggle_blink_mark(5.1)
+        self.assertEqual(tl.state_at(5.05), "CLOSED")
+
+        # Mark UNKNOWN [20.0, 22.0] and mild_squint context [15.0, 18.0]
+        tl.toggle_state_mark("UNKNOWN", 20.0)
+        tl.toggle_state_mark("UNKNOWN", 22.0)
+        tl.toggle_context("mild_squint", 15.0)
+        tl.toggle_context("mild_squint", 18.0)
+
+        # Undo last context end -> context re-opens, then re-close
+        self.assertTrue(tl.undo())
+        self.assertIn("mild_squint", tl.active_contexts)
+        tl.toggle_context("mild_squint", 18.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_p = tl.save_json(Path(tmp) / "rgb_dev_s01_001.json", confirmed_by_owner=True)
+            reloaded = AnnotationTimeline.load_existing(
+                out_p, video_path_rel="../videos/rgb_dev_s01_001.mp4", duration_sec=30.0, fps=30.0
+            )
+            data = reloaded.to_annotation_dict(confirmed_by_owner=True)
+            self.assertTrue(data["annotation_confirmed_by_owner"])
+            self.assertEqual(len(data["prolonged_closure_events"]), 1)
+            self.assertAlmostEqual(data["prolonged_closure_events"][0]["start_sec"], 10.0, places=3)
+            self.assertEqual(len(data["blink_events"]), 1)
+            self.assertEqual(len(data["context_segments"]), 1)
+            self.assertEqual(data["context_segments"][0]["context"], "mild_squint")
+            self.assertEqual(reloaded.state_at(21.0), "UNKNOWN")
+
 
 if __name__ == "__main__":
     unittest.main()

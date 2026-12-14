@@ -2,7 +2,7 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-ML-04` — Stage 1, nhánh `dms-ml-04`, checkpoint `DMS_ML_04_WAITING_FOR_RGB_DATA`):**
+> **Trạng thái hiện tại (`DMS-ML-04` — Stage 2, nhánh `dms-ml-04`, checkpoint `DMS_ML_04_WAITING_FOR_RGB_ANNOTATION`):**
 > - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `C`), cảnh báo 3 cấp (`1.2s / 2.0s / 4.0s`), recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/maximize/fullscreen giữ tỷ lệ.
 > - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không chứng minh hiệu năng webcam RGB.**
 > - **Tích hợp SVM thời gian thực & UX (`DMS-ML-03` / `DMS-ML-03B`, `06f2410`):** Cắt Eye ROI giải phẫu, nạp mô hình đóng băng 1 lần có xác minh SHA-256, âm thanh 3 cấp kéo dài trên 1 worker duy nhất, Việt hóa HUD Unicode sắc nét, bộ khởi chạy Windows tối giản (`setup.bat`, `run.bat`).
@@ -122,7 +122,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.evaluation.rgb_eval --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json --out artifacts/evaluation/rgb_dev_s01_001_report.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (85 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (86 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -140,8 +140,8 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng và tích hợp suy luận thời gian thực.
-- `src/evaluation/rgb_eval.py` & `configs/rgb_annotation_template.json`: Bộ đánh giá offline RGB so sánh Method A (EAR) vs Method B (Frozen HOG+SVM) theo frame-level, event-level, ngữ cảnh và ma trận bất đồng (`DMS-ML-04`).
-- `tests/`: **85 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `12` DMS-ML-04 blink/latency/RGB evaluator).
+- `src/evaluation/rgb_annotator.py` & `src/evaluation/rgb_eval.py`: Công cụ gán nhãn video RGB cục bộ bằng phím nóng (không cần viết JSON) và bộ đánh giá offline so sánh Method A (EAR) vs Method B (Frozen HOG+SVM) (`DMS-ML-04`).
+- `tests/`: **86 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `13` DMS-ML-04 blink/latency/RGB evaluator & annotator).
 
 ---
 

@@ -355,6 +355,9 @@ def evaluate_rgb_session(
     last_ts = 0.0
     t_eval0 = time.perf_counter()
 
+    cal_profile_dict: dict[str, Any] | None = None
+    cal_end_sec: float | None = None
+
     with VideoSource(str(vid_path)) as video, MediaPipeFaceLandmarker(cfg) as landmarker:
         while True:
             pkt = video.read()
@@ -389,6 +392,16 @@ def evaluate_rgb_session(
                         prof.ear_threshold,
                         (prof.neutral_pitch_deg, prof.neutral_yaw_deg, prof.neutral_roll_deg),
                     )
+                    cal_end_sec = round(ts, 4)
+                    cal_profile_dict = {
+                        "calibrated": prof.calibrated,
+                        "ear_base_avg": prof.ear_base_avg,
+                        "ear_base_left": prof.ear_base_left,
+                        "ear_base_right": prof.ear_base_right,
+                        "ear_threshold": prof.ear_threshold,
+                        "sample_count": prof.sample_count,
+                        "timed_out": prof.timed_out,
+                    }
                 continue
 
             snap_a = analyzer_ear.update(
@@ -482,6 +495,8 @@ def evaluate_rgb_session(
         "video_path": str(vid_path),
         "frozen_svm_sha256": svm_clf.model_sha256,
         "roi_config": r_cfg.to_dict(),
+        "calibration_end_sec": cal_end_sec,
+        "calibration_profile": cal_profile_dict,
         "duration_sec": round(last_ts, 3),
         "eval_wall_sec": round(time.perf_counter() - t_eval0, 3),
         "method_a_ear": {
