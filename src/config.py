@@ -1,0 +1,113 @@
+"""Centralized configuration for Giam_Sat_Tai_Xe baseline.
+
+Origin: NEW (designed for DMS-BASE-01 to avoid scattered thresholds).
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_CONFIG_PATH = Path("configs/baseline_config.json")
+
+
+@dataclass
+class BaselineConfig:
+    """Runtime and experimental threshold configuration for the EAR baseline."""
+
+    model_path: str = "models/face_landmarker.task"
+    camera_width: int = 640
+    camera_height: int = 480
+    mirror_webcam: bool = True
+
+    # MediaPipe FaceLandmarker options
+    min_face_detection_confidence: float = 0.5
+    min_face_presence_confidence: float = 0.5
+    min_tracking_confidence: float = 0.5
+    output_face_blendshapes: bool = False
+    output_facial_transformation_matrixes: bool = True
+
+    # Experimental EAR & calibration settings (R04: not universal thresholds)
+    ear_threshold_default: float = 0.23
+    ear_hysteresis_margin: float = 0.02
+    ear_calibration_multiplier: float = 0.75
+    calibration_duration_sec: float = 3.0
+    calibration_min_samples: int = 25
+
+    # Experimental MAR threshold (logged; not a direct drowsiness alarm)
+    mar_threshold_experimental: float = 0.65
+
+    # Temporal eye-closure settings in seconds (R02/R03)
+    prolonged_closure_sec: float = 1.2
+    drowsiness_warning_sec: float = 2.0
+    evidence_decay_open_rate: float = 2.0
+    evidence_decay_lost_rate: float = 1.0
+    tracking_lost_grace_sec: float = 0.3
+    max_dt_sec: float = 0.25
+
+    # Experimental head-pose distraction settings (R05: disabled by default)
+    enable_head_pose_warning: bool = False
+    head_yaw_threshold_deg: float = 30.0
+    head_pitch_threshold_deg: float = 20.0
+    head_distraction_sec: float = 2.0
+
+    # Alert & logging settings
+    alert_cooldown_sec: float = 2.0
+    enable_audio: bool = True
+    csv_log_interval_sec: float = 0.25
+    csv_flush_interval_sec: float = 2.0
+    log_dir: str = "logs"
+
+    def validate(self) -> None:
+        """Validate numeric ranges and invariants."""
+        if not (0.05 <= self.ear_threshold_default <= 0.45):
+            raise ValueError(
+                f"ear_threshold_default must be in [0.05, 0.45], got {self.ear_threshold_default}"
+            )
+        if not (0.0 <= self.ear_hysteresis_margin <= 0.15):
+            raise ValueError(
+                f"ear_hysteresis_margin must be in [0.0, 0.15], got {self.ear_hysteresis_margin}"
+            )
+        if not (0.4 <= self.ear_calibration_multiplier <= 0.95):
+            raise ValueError(
+                "ear_calibration_multiplier must be in [0.4, 0.95], "
+                f"got {self.ear_calibration_multiplier}"
+            )
+        if not (0.30 <= self.mar_threshold_experimental <= 1.50):
+            raise ValueError(
+                f"mar_threshold_experimental must be in [0.30, 1.50], got {self.mar_threshold_experimental}"
+            )
+        if self.prolonged_closure_sec <= 0.0:
+            raise ValueError("prolonged_closure_sec must be > 0")
+        if self.drowsiness_warning_sec < self.prolonged_closure_sec:
+            raise ValueError(
+                "drowsiness_warning_sec must be >= prolonged_closure_sec"
+            )
+        if self.max_dt_sec <= 0.0:
+            raise ValueError("max_dt_sec must be > 0")
+        if self.alert_cooldown_sec < 0.0:
+            raise ValueError("alert_cooldown_sec must be >= 0")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def load(cls, path: str | Path | None = None) -> "BaselineConfig":
+        """Load configuration from JSON file if provided/present, else defaults."""
+        if path is None:
+            cfg = cls()
+            cfg.validate()
+            return cfg
+
+        cfg_path = Path(path)
+        with cfg_path.open("r", encoding="utf-8") as f:
+            raw = json.load(f)
+
+        valid_fields = set(cls.__dataclass_fields__.keys())
+        filtered = {k: v for k, v in raw.items() if k in valid_fields}
+        cfg = cls(**filtered)
+        cfg.validate()
+        return cfg

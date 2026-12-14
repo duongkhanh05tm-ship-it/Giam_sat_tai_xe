@@ -1,0 +1,179 @@
+"""Unit tests for facial metrics (EAR, MAR, Head Pose), HUD polarity, and calibration.
+
+Covers mandatory checks #8, #9, plus regression tests for A1 fixes (MAR, EAR HUD color,
+NumPy 2.x scalar conversion) and R04 median calibration.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import unittest
+
+import numpy as np
+
+from src.calibration import BaselineCalibrator
+from src.face_metrics import (
+    HEAD_POSE_LANDMARKS,
+    LEFT_EYE_IDX,
+    MOUTH_HORIZONTAL_PAIR,
+    MOUTH_VERTICAL_PAIRS,
+    compute_ear_from_points,
+    eye_aspect_ratio,
+    head_pose_angles,
+    head_pose_from_transform_matrix,
+    mouth_aspect_ratio,
+)
+from src.hud import COLOR_DANGER, COLOR_OK, resolve_metric_bar_color
+
+
+@dataclass
+class FakeLandmark:
+    x: float
+    y: float
+    z: float = 0.0
+
+
+def _make_blank_landmarks(count: int = 478) -> list[FakeLandmark]:
+    return [FakeLandmark(0.5, 0.5, 0.0) for _ in range(count)]
+
+
+class TestMetricsAndCalibration(unittest.TestCase):
+    """Tests #8, #9 and A1 bug-fix regressions."""
+
+    def test_08_ear_valid_geometry(self) -> None:
+        # Open eye: horizontal width = 10, vertical spans = 3 and 3 -> EAR = 0.30
+        open_pts = np.array(
+            [[0.0, 0.0], [3.0, 1.5], [7.0, 1.5], [10.0, 0.0], [7.0, -1.5], [3.0, -1.5]],
+            dtype=np.float64,
+        )
+        ear_open = compute_ear_from_points(open_pts)
+        self.assertIsNotNone(ear_open)
+        self.assertAlmostEqual(ear_open, 0.30, places=6)
+
+        # Closed eye: horizontal width = 10, vertical spans = 0.4 -> EAR = 0.04
+        closed_pts = np.array(
+            [[0.0, 0.0], [3.0, 0.2], [7.0, 0.2], [10.0, 0.0], [7.0, -0.2], [3.0, -0.2]],
+            dtype=np.float64,
+        )
+        ear_closed = compute_ear_from_points(closed_pts)
+        self.assertIsNotNone(ear_closed)
+        self.assertAlmostEqual(ear_closed, 0.04, places=6)
+        self.assertLess(ear_closed, ear_open)
+
+        # Normalized landmarks path
+        lms = _make_blank_landmarks()
+        coords = [(0.1, 0.5), (0.13, 0.485), (0.17, 0.485), (0.2, 0.5), (0.17, 0.515), (0.13, 0.515)]
+        for idx, (cx, cy) in zip(LEFT_EYE_IDX, coords):
+            lms[idx] = FakeLandmark(cx, cy)
+        ear_lm = eye_aspect_ratio(lms, LEFT_EYE_IDX, frame_w=1000, frame_h=1000)
+        self.assertIsNotNone(ear_lm)
+        self.assertAlmostEqual(ear_lm, 0.30, places=6)
+
+    def test_09_ear_zero_denominator_and_invalid_inputs(self) -> None:
+        # Horizontal corners identical -> denominator = 0 -> must return None (no ZeroDivisionError)
+        zero_width = np.array(
+            [[5.0, 5.0], [5.0, 7.0], [5.0, 7.0], [5.0, 5.0], [5.0, 3.0], [5.0, 3.0]],
+            dtype=np.float64,
+        )
+        self.assertIsNone(compute_ear_from_points(zero_width))
+
+        # NaN / Inf coordinates
+        nan_pts = np.full((6, 2), np.nan)
+        self.assertIsNone(compute_ear_from_points(nan_pts))
+        inf_pts = np.full((6, 2), np.inf)
+        self.assertIsNone(compute_ear_from_points(inf_pts))
+
+        # Wrong shape or empty landmarks
+        self.assertIsNone(compute_ear_from_points(np.zeros((4, 2))))
+        self.assertIsNone(eye_aspect_ratio([], LEFT_EYE_IDX, 640, 480))
+        self.assertIsNone(eye_aspect_ratio(_make_blank_landmarks(10), LEFT_EYE_IDX, 640, 480))
+        self.assertIsNone(eye_aspect_ratio(_make_blank_landmarks(), LEFT_EYE_IDX, 0, 480))
+
+    def test_mar_measures_vertical_inner_lip_opening(self) -> None:
+        lms = _make_blank_landmarks()
+        # Horizontal inner lip width = 0.20 (200 px at 1000px)
+        lms[MOUTH_HORIZONTAL_PAIR[0]] = FakeLandmark(0.40, 0.70)
+        lms[MOUTH_HORIZONTAL_PAIR[1]] = FakeLandmark(0.60, 0.70)
+
+        # Closed mouth: vertical opening = 0.02 -> MAR = 0.10
+        for top_i, bot_i in MOUTH_VERTICAL_PAIRS:
+            lms[top_i] = FakeLandmark(0.50, 0.69)
+            lms[bot_i] = FakeLandmark(0.50, 0.71)
+        mar_closed = mouth_aspect_ratio(lms, 1000, 1000)
+        self.assertIsNotNone(mar_closed)
+        self.assertAlmostEqual(mar_closed, 0.10, places=5)
+
+        # Wide yawn: vertical opening = 0.16 -> MAR = 0.80
+        for top_i, bot_i in MOUTH_VERTICAL_PAIRS:
+            lms[top_i] = FakeLandmark(0.50, 0.62)
+            lms[bot_i] = FakeLandmark(0.50, 0.78)
+        mar_yawn = mouth_aspect_ratio(lms, 1000, 1000)
+        self.assertIsNotNone(mar_yawn)
+        self.assertAlmostEqual(mar_yawn, 0.80, places=5)
+        self.assertGreater(mar_yawn, mar_closed)
+
+    def test_head_pose_numpy2_scalar_compatibility(self) -> None:
+        # Identity 4x4 transform matrix -> near-zero Euler angles as Python floats
+        mat = np.eye(4, dtype=np.float64)
+        angles = head_pose_from_transform_matrix(mat)
+        self.assertIsNotNone(angles)
+        self.assertEqual(len(angles), 3)
+        for v in angles:
+            self.assertIsInstance(v, float)
+            self.assertAlmostEqual(v, 0.0, places=5)
+
+        # solvePnP fallback with synthetic frontal 6 points must return 3 floats without NumPy 2.x TypeError
+        lms = _make_blank_landmarks()
+        frontal_pts = [
+            (0.50, 0.50),  # nose
+            (0.50, 0.78),  # chin
+            (0.35, 0.36),  # left eye outer
+            (0.65, 0.36),  # right eye outer
+            (0.40, 0.63),  # left mouth
+            (0.60, 0.63),  # right mouth
+        ]
+        for idx, (x, y) in zip(HEAD_POSE_LANDMARKS, frontal_pts):
+            lms[idx] = FakeLandmark(x, y)
+        pnp_angles = head_pose_angles(lms, 640, 480)
+        self.assertIsNotNone(pnp_angles)
+        for v in pnp_angles:
+            self.assertIsInstance(v, float)
+
+    def test_ear_hud_bar_color_not_inverted(self) -> None:
+        # Low EAR (< threshold) must be DANGER; High EAR (>= threshold) must be OK
+        self.assertEqual(resolve_metric_bar_color(0.15, 0.23, higher_is_bad=False), COLOR_DANGER)
+        self.assertEqual(resolve_metric_bar_color(0.31, 0.23, higher_is_bad=False), COLOR_OK)
+        # High MAR (>= threshold) must be DANGER; Low MAR (< threshold) must be OK
+        self.assertEqual(resolve_metric_bar_color(0.80, 0.65, higher_is_bad=True), COLOR_DANGER)
+        self.assertEqual(resolve_metric_bar_color(0.20, 0.65, higher_is_bad=True), COLOR_OK)
+
+    def test_median_calibration_resists_blinks_and_validates_samples(self) -> None:
+        cal = BaselineCalibrator(duration_sec=3.0, min_samples=20, multiplier=0.75)
+        profile = None
+        for i in range(35):
+            ts = i * 0.1  # 0.0s .. 3.4s
+            # Inject 5 blink frames (EAR=0.10) among normal open eyes (EAR=0.32)
+            ear = 0.10 if i in (5, 6, 15, 16, 25) else 0.32
+            res = cal.add_sample(ts, ear, ear, head_pose=(2.0, -3.0, 1.0))
+            if res is not None:
+                profile = res
+                break
+
+        self.assertIsNotNone(profile)
+        self.assertTrue(profile.calibrated)
+        self.assertAlmostEqual(profile.ear_base_avg, 0.32, places=3)
+        self.assertAlmostEqual(profile.ear_threshold, 0.24, places=3)
+        self.assertAlmostEqual(profile.neutral_pitch_deg, 2.0, places=2)
+        self.assertAlmostEqual(profile.neutral_yaw_deg, -3.0, places=2)
+
+        # Insufficient samples falls back cleanly with calibrated=False
+        cal_short = BaselineCalibrator(duration_sec=1.0, min_samples=25, default_threshold=0.23)
+        cal_short.add_sample(0.0, 0.30, 0.30)
+        fallback = cal_short.add_sample(1.1, 0.30, 0.30)
+        self.assertIsNotNone(fallback)
+        self.assertFalse(fallback.calibrated)
+        self.assertAlmostEqual(fallback.ear_threshold, 0.23, places=4)
+
+
+if __name__ == "__main__":
+    unittest.main()

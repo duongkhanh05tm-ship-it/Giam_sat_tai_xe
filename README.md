@@ -1,0 +1,81 @@
+# Giam_Sat_Tai_Xe (Nhóm 13)
+
+Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
+
+> **Trạng thái hiện tại (`DMS-BASE-01`):** Phiên bản **EAR Computer Vision Baseline** chạy trên **MediaPipe Tasks API (`FaceLandmarker`)** đã tích hợp xong và sẵn sàng kiểm chứng nền tảng. Đây chưa phải sản phẩm cuối cùng — giai đoạn tiếp theo sẽ tích hợp mô hình **HOG + Linear SVM** tự huấn luyện trên MRL Eye Dataset và đánh giá thực nghiệm các phương án kết hợp tín hiệu.
+
+---
+
+## Kiến trúc & Thành phần hiện có
+
+- `main.py`: Điểm vào dòng lệnh (CLI) hỗ trợ cả webcam và tệp video.
+- `configs/baseline_config.json`: Cấu hình tập trung cho ngưỡng thử nghiệm (EAR, thời lượng đóng mắt, cảnh báo, logging).
+- `src/face_landmarker.py`: Bộ bọc **MediaPipe Tasks API** (`FaceLandmarker`, `RunningMode.VIDEO`) với timestamp millisecond tăng nghiêm ngặt.
+- `src/video_source.py`: Đọc thống nhất webcam (đồng hồ monotonic độ phân giải cao) và video file (timestamp nguồn + fallback theo FPS).
+- `src/face_metrics.py`: Tính toán EAR 2 mắt (có bảo vệ chia 0), MAR vành môi trong (đã sửa lỗi từ baseline A1) và ước lượng Head Pose tương thích NumPy 2.x.
+- `src/calibration.py`: Hiệu chuẩn đầu phiên theo trimmed median cho EAR cá nhân hóa và góc đầu trung tính (R04/R05).
+- `src/temporal_detector.py`: Bộ phân tích hành vi theo thời gian thực (tách biệt trạng thái theo R01–R03, phân biệt chớp mắt ngắn với nhắm mắt kéo dài, không cộng thời gian `TRACKING_LOST`).
+- `src/alert_system.py`: Cảnh báo âm thanh không chặn luồng bằng `sounddevice` (tổng hợp sóng sine NumPy, fallback `winsound`), ưu tiên leo thang mức cảnh báo.
+- `src/session_logger.py` & `src/analyze_session.py`: Ghi log CSV theo chu kỳ/sự kiện + metadata JSON và vẽ biểu đồ hậu kỳ.
+- `src/hud.py` & `src/pipeline.py`: Hiển thị HUD OpenCV tách biệt trạng thái và điều phối vòng lặp xử lý.
+- `tests/`: Bộ kiểm thử tự động `unittest` (16 hạng mục bắt buộc).
+
+---
+
+## Cài đặt & Chuẩn bị model
+
+Môi trường sử dụng virtual environment có sẵn `.venv` (Python 3.12.8, OpenCV 5.1.0, MediaPipe 1.3.0, NumPy 2.5.5, scikit-learn 1.10.0, scikit-image 0.26.0, sounddevice 0.5.6).
+
+Nếu chưa có tệp model `models/face_landmarker.task`, tải từ nguồn chính thức MediaPipe (Apache-2.0):
+
+```powershell
+.\.venv\Scripts\python.exe -m src.model_downloader
+```
+
+---
+
+## Hướng dẫn chạy
+
+> **An toàn thử nghiệm:** Chỉ thử nghiệm khi ngồi cố định tại bàn/phòng an toàn. **Tuyệt đối không** thử nghiệm khi đang điều khiển phương tiện giao thông.
+
+### 1. Chạy với Webcam
+
+```powershell
+# Chạy webcam mặc định (index 0)
+.\.venv\Scripts\python.exe main.py --source 0
+
+# Chạy kèm hiệu chuẩn EAR cá nhân hóa 3 giây đầu phiên (khuyến nghị)
+.\.venv\Scripts\python.exe main.py --source 0 --calibrate
+
+# Chạy không bật âm thanh hoặc không ghi log CSV
+.\.venv\Scripts\python.exe main.py --source 0 --no-audio --no-log
+```
+
+Phím tắt trong cửa sổ hiển thị: `q` hoặc `ESC` để thoát an toàn, `r` để đặt lại bộ đếm phiên, `c` để bật/tắt viền mắt.
+
+### 2. Chạy với tệp Video có sẵn
+
+```powershell
+.\.venv\Scripts\python.exe main.py --source path\to\sample_video.mp4
+```
+
+### 3. Phân tích hậu kỳ log phiên
+
+```powershell
+.\.venv\Scripts\python.exe -m src.analyze_session
+```
+
+### 4. Chạy kiểm thử tự động
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
+```
+
+---
+
+## Tài liệu liên quan
+
+- [Báo cáo nghiên cứu mã nguồn mở](docs/research/REPOSITORY_REVIEW.md)
+- [Báo cáo tích hợp Baseline (DMS-BASE-01)](docs/implementation/BASELINE_INTEGRATION.md)
+- [Thông báo bản quyền & mã nguồn bên thứ ba](THIRD_PARTY_NOTICES.md)
+- [Tiến độ dự án](PROGRESS.md)

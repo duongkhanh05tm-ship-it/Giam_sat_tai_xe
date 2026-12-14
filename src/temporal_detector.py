@@ -1,0 +1,264 @@
+"""Time-based decoupled temporal detector for eye closure and experimental head pose.
+
+Origin: NEW (incorporates hysteresis decay concept from A4 esraaH2/DrowSim-FYP
+converted from frame counting to continuous seconds, plus mandatory R01-R05 rules).
+
+Mandatory architectural rules enforced here:
+- R01 (Decoupled states): tracking_status, eye_state, drowsiness_state, and head_state
+  are maintained independently; no single string overwrites other branches.
+- R02 (Scientific terminology): PROLONGED_EYE_CLOSURE, DROWSINESS_WARNING,
+  DISTRACTION_WARNING, TRACKING_LOST (no unverified claims of "microsleep" or "asleep").
+- R03 (Tracking gap safety): tracking gaps never increment observed_closed_sec or
+  closure_evidence_sec; UNKNOWN eye state is never treated as CLOSED.
+- ML readiness (Section 13): FrameMetricsInput carries optional fields for future
+  HOG+LinearSVM decision_function score & Blendshapes without placeholder predictions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Optional
+
+from src.config import BaselineConfig
+
+
+@dataclass
+class FrameMetricsInput:
+    """Per-frame observation fed into DriverTemporalAnalyzer."""
+
+    timestamp_sec: float
+    has_face: bool
+    ear_left: Optional[float] = None
+    ear_right: Optional[float] = None
+    mar: Optional[float] = None
+    pitch_deg: Optional[float] = None
+    yaw_deg: Optional[float] = None
+    roll_deg: Optional[float] = None
+    # Extension hooks for future ML phase (remain None in EAR baseline):
+    svm_decision_score: Optional[float] = None
+    svm_eye_label: Optional[int] = None
+
+
+@dataclass
+class DriverStateSnapshot:
+    """Decoupled per-frame state output (R01, R02, R03)."""
+
+    timestamp_sec: float
+    dt_sec: float
+    tracking_status: str          # TRACKING_OK | TRACKING_LOST
+    eye_state: str                # OPEN | CLOSED | UNKNOWN
+    drowsiness_state: str         # NORMAL | PROLONGED_EYE_CLOSURE | DROWSINESS_WARNING
+    head_state: str               # NORMAL | DISTRACTION_WARNING | EXPERIMENTAL_DISABLED | UNKNOWN
+    alert_level: int              # 0=None, 1=Prolonged/Distraction, 2=DrowsinessWarning
+    ear_left: Optional[float]
+    ear_right: Optional[float]
+    ear_avg: Optional[float]
+    ear_threshold: float
+    mar: Optional[float]
+    rel_pitch_deg: Optional[float]
+    rel_yaw_deg: Optional[float]
+    rel_roll_deg: Optional[float]
+    observed_closed_sec: float    # Continuous observed CLOSED duration (resets on OPEN/LOST)
+    closure_evidence_sec: float   # Hysteresis evidence accumulator (never incremented on LOST)
+    head_deviation_sec: float
+    tracking_lost_sec: float
+    blink_count: int
+    event: str = ""
+
+
+class DriverTemporalAnalyzer:
+    """Stateful, deterministic, timestamp-driven baseline analyzer."""
+
+    def __init__(
+        self,
+        config: BaselineConfig,
+        ear_threshold: float | None = None,
+        neutral_head_pose: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    ) -> None:
+        self.config = config
+        self.ear_threshold = (
+            float(ear_threshold) if ear_threshold is not None else float(config.ear_threshold_default)
+        )
+        self.neutral_pitch, self.neutral_yaw, self.neutral_roll = neutral_head_pose
+
+        self._last_timestamp_sec: float | None = None
+        self._last_eye_state: str = "UNKNOWN"
+        self._observed_closed_sec: float = 0.0
+        self._closure_evidence_sec: float = 0.0
+        self._head_deviation_sec: float = 0.0
+        self._tracking_lost_sec: float = 0.0
+        self._blink_count: int = 0
+
+    def reset(self) -> None:
+        """Reset runtime accumulators while preserving calibration thresholds."""
+        self._last_timestamp_sec = None
+        self._last_eye_state = "UNKNOWN"
+        self._observed_closed_sec = 0.0
+        self._closure_evidence_sec = 0.0
+        self._head_deviation_sec = 0.0
+        self._tracking_lost_sec = 0.0
+        self._blink_count = 0
+
+    def set_calibration(
+        self,
+        ear_threshold: float,
+        neutral_head_pose: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    ) -> None:
+        self.ear_threshold = float(ear_threshold)
+        self.neutral_pitch, self.neutral_yaw, self.neutral_roll = neutral_head_pose
+
+    def _compute_dt(self, timestamp_sec: float) -> float:
+        """Validate timestamp and return bounded elapsed seconds since previous frame."""
+        if not math.isfinite(timestamp_sec) or timestamp_sec < 0.0:
+            raise ValueError(f"Invalid timestamp_sec: {timestamp_sec}")
+
+        if self._last_timestamp_sec is None:
+            self._last_timestamp_sec = timestamp_sec
+            return 0.0
+
+        raw_dt = timestamp_sec - self._last_timestamp_sec
+        if raw_dt < 0.0:
+            raise ValueError(
+                f"Non-monotonic timestamp_sec: {timestamp_sec} < previous {self._last_timestamp_sec}"
+            )
+        self._last_timestamp_sec = timestamp_sec
+        if raw_dt == 0.0:
+            return 0.0
+        return min(raw_dt, self.config.max_dt_sec)
+
+    def _classify_eye_ear(self, ear_avg: float | None) -> str:
+        """Classify instantaneous eye state with EAR hysteresis margin."""
+        if ear_avg is None or not math.isfinite(ear_avg):
+            return "UNKNOWN"
+
+        close_thresh = self.ear_threshold
+        open_thresh = self.ear_threshold + self.config.ear_hysteresis_margin
+
+        if self._last_eye_state == "CLOSED":
+            return "OPEN" if ear_avg >= open_thresh else "CLOSED"
+        return "CLOSED" if ear_avg < close_thresh else "OPEN"
+
+    def update(self, obs: FrameMetricsInput) -> DriverStateSnapshot:
+        """Advance temporal state by one frame observation."""
+        dt = self._compute_dt(obs.timestamp_sec)
+        event = ""
+
+        # --- Branch 1: Tracking & Eye State (R01, R03) ---
+        ear_avg: float | None = None
+        if obs.has_face:
+            valid_ears = [
+                v for v in (obs.ear_left, obs.ear_right)
+                if v is not None and math.isfinite(v)
+            ]
+            if valid_ears:
+                ear_avg = float(sum(valid_ears) / len(valid_ears))
+
+        if not obs.has_face or ear_avg is None:
+            tracking_status = "TRACKING_LOST"
+            eye_state = "UNKNOWN"
+            self._tracking_lost_sec += dt
+
+            # R03: NEVER add tracking-gap time to closed duration or evidence.
+            self._observed_closed_sec = 0.0
+            if self._tracking_lost_sec > self.config.tracking_lost_grace_sec:
+                self._closure_evidence_sec = max(
+                    0.0,
+                    self._closure_evidence_sec - self.config.evidence_decay_lost_rate * dt,
+                )
+            self._head_deviation_sec = max(0.0, self._head_deviation_sec - dt)
+            self._last_eye_state = "UNKNOWN"
+            event = "tracking_lost"
+        else:
+            tracking_status = "TRACKING_OK"
+            self._tracking_lost_sec = 0.0
+            eye_state = self._classify_eye_ear(ear_avg)
+
+            if eye_state == "CLOSED":
+                self._observed_closed_sec += dt
+                self._closure_evidence_sec += dt
+            elif eye_state == "OPEN":
+                # Count short natural blinks on CLOSED -> OPEN transition
+                if (
+                    self._last_eye_state == "CLOSED"
+                    and 0.05 <= self._observed_closed_sec <= 0.60
+                ):
+                    self._blink_count += 1
+                    event = "blink_detected"
+
+                self._observed_closed_sec = 0.0
+                self._closure_evidence_sec = max(
+                    0.0,
+                    self._closure_evidence_sec - self.config.evidence_decay_open_rate * dt,
+                )
+            self._last_eye_state = eye_state
+
+        # --- Branch 2: Drowsiness Evidence State (R02) ---
+        if self._closure_evidence_sec >= self.config.drowsiness_warning_sec:
+            drowsiness_state = "DROWSINESS_WARNING"
+        elif self._closure_evidence_sec >= self.config.prolonged_closure_sec:
+            drowsiness_state = "PROLONGED_EYE_CLOSURE"
+        else:
+            drowsiness_state = "NORMAL"
+
+        # --- Branch 3: Relative Head Pose State (R01, R05, Section 10.5) ---
+        rel_pitch = None if obs.pitch_deg is None else (obs.pitch_deg - self.neutral_pitch)
+        rel_yaw = None if obs.yaw_deg is None else (obs.yaw_deg - self.neutral_yaw)
+        rel_roll = None if obs.roll_deg is None else (obs.roll_deg - self.neutral_roll)
+
+        if not obs.has_face or rel_pitch is None or rel_yaw is None:
+            head_state = "UNKNOWN"
+        elif not self.config.enable_head_pose_warning:
+            head_state = "EXPERIMENTAL_DISABLED"
+            self._head_deviation_sec = 0.0
+        else:
+            deviated = (
+                abs(rel_yaw) > self.config.head_yaw_threshold_deg
+                or abs(rel_pitch) > self.config.head_pitch_threshold_deg
+            )
+            if deviated:
+                self._head_deviation_sec += dt
+            else:
+                self._head_deviation_sec = max(0.0, self._head_deviation_sec - 2.0 * dt)
+
+            if self._head_deviation_sec >= self.config.head_distraction_sec:
+                head_state = "DISTRACTION_WARNING"
+            else:
+                head_state = "NORMAL"
+
+        # --- Independent Alert Priority Aggregation ---
+        if drowsiness_state == "DROWSINESS_WARNING":
+            alert_level = 2
+            event = event or "drowsiness_warning"
+        elif drowsiness_state == "PROLONGED_EYE_CLOSURE":
+            alert_level = 1
+            event = event or "prolonged_eye_closure"
+        elif head_state == "DISTRACTION_WARNING":
+            alert_level = 1
+            event = event or "distraction_warning"
+        else:
+            alert_level = 0
+
+        return DriverStateSnapshot(
+            timestamp_sec=obs.timestamp_sec,
+            dt_sec=dt,
+            tracking_status=tracking_status,
+            eye_state=eye_state,
+            drowsiness_state=drowsiness_state,
+            head_state=head_state,
+            alert_level=alert_level,
+            ear_left=obs.ear_left,
+            ear_right=obs.ear_right,
+            ear_avg=ear_avg,
+            ear_threshold=self.ear_threshold,
+            mar=obs.mar,
+            rel_pitch_deg=rel_pitch,
+            rel_yaw_deg=rel_yaw,
+            rel_roll_deg=rel_roll,
+            observed_closed_sec=self._observed_closed_sec,
+            closure_evidence_sec=self._closure_evidence_sec,
+            head_deviation_sec=self._head_deviation_sec,
+            tracking_lost_sec=self._tracking_lost_sec,
+            blink_count=self._blink_count,
+            event=event,
+        )

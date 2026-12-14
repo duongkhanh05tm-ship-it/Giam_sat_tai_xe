@@ -1,0 +1,224 @@
+"""OpenCV HUD rendering helpers for the baseline monitor.
+
+Origin: ADAPTED from A1 (murugavel03/AI-Driver-Drowsiness-Distraction-Monitor,
+commit 0863f68d29bc67cc84259d56567799db9bcac574, monitor.py L68-230, MIT License).
+Copyright (c) 2026 Murugavel J (MIT License) - preserved per THIRD_PARTY_NOTICES.md.
+
+Key fixes & upgrades for DMS-BASE-01:
+- Fixed EAR bar color inversion bug from A1: added higher_is_bad parameter so EAR
+  uses higher_is_bad=False (low EAR = red/bad, high EAR = green/ok).
+- Replaced full-frame img.copy() in draw_filled_rect with ROI-only blending.
+- Displays decoupled states per R01/R02 (tracking_status, eye_state, drowsiness_state,
+  head_state) without claiming "microsleep" or "asleep".
+"""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from src.temporal_detector import DriverStateSnapshot
+
+
+FONT = cv2.FONT_HERSHEY_SIMPLEX
+FONT_BOLD = cv2.FONT_HERSHEY_DUPLEX
+
+COLOR_OK = (0, 200, 80)
+COLOR_WARN = (0, 180, 255)
+COLOR_DANGER = (0, 40, 235)
+COLOR_MUTED = (130, 130, 130)
+COLOR_WHITE = (245, 245, 245)
+
+
+def draw_filled_rect(
+    img: np.ndarray,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    color: tuple[int, int, int],
+    alpha: float = 0.6,
+) -> None:
+    """Draw a semi-transparent filled rectangle using ROI-only blending (no full copy)."""
+    h, w = img.shape[:2]
+    rx1 = max(0, min(w, int(x1)))
+    ry1 = max(0, min(h, int(y1)))
+    rx2 = max(0, min(w, int(x2)))
+    ry2 = max(0, min(h, int(y2)))
+    if rx2 <= rx1 or ry2 <= ry1:
+        return
+
+    roi = img[ry1:ry2, rx1:rx2]
+    rect = np.empty_like(roi)
+    rect[:] = color
+    cv2.addWeighted(rect, alpha, roi, 1.0 - alpha, 0.0, roi)
+
+
+def resolve_metric_bar_color(
+    value: float,
+    threshold: float,
+    higher_is_bad: bool = True,
+    color_ok: tuple[int, int, int] = COLOR_OK,
+    color_bad: tuple[int, int, int] = COLOR_DANGER,
+) -> tuple[int, int, int]:
+    """Return indicator color respecting metric polarity (fixes A1 EAR color inversion)."""
+    is_bad = (value >= threshold) if higher_is_bad else (value < threshold)
+    return color_bad if is_bad else color_ok
+
+
+def draw_metric_bar(
+    img: np.ndarray,
+    x: int,
+    y: int,
+    label: str,
+    value: float | None,
+    vmin: float,
+    vmax: float,
+    threshold: float,
+    higher_is_bad: bool = True,
+    bar_w: int = 165,
+    bar_h: int = 14,
+) -> None:
+    """Draw a labeled progress bar with threshold marker."""
+    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), (45, 45, 45), -1)
+
+    if value is not None:
+        pct = float(np.clip((value - vmin) / (vmax - vmin + 1e-6), 0.0, 1.0))
+        color = resolve_metric_bar_color(value, threshold, higher_is_bad=higher_is_bad)
+        fill_w = int(bar_w * pct)
+        cv2.rectangle(img, (x, y), (x + fill_w, y + bar_h), color, -1)
+        val_txt = f"{label}: {value:.3f}"
+    else:
+        val_txt = f"{label}: N/A"
+
+    tpct = float(np.clip((threshold - vmin) / (vmax - vmin + 1e-6), 0.0, 1.0))
+    tx = x + int(bar_w * tpct)
+    cv2.line(img, (tx, y - 2), (tx, y + bar_h + 2), (0, 235, 255), 2)
+    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), (160, 160, 160), 1)
+    cv2.putText(img, val_txt, (x, y - 4), FONT, 0.42, (230, 230, 230), 1)
+
+
+def draw_eye_contours(
+    img: np.ndarray,
+    left_contour: np.ndarray | None,
+    right_contour: np.ndarray | None,
+    eye_state: str,
+) -> None:
+    """Draw eye landmark contours with state-appropriate color."""
+    color = COLOR_DANGER if eye_state == "CLOSED" else COLOR_OK
+    if left_contour is not None:
+        cv2.polylines(img, [left_contour], True, color, 1, cv2.LINE_AA)
+    if right_contour is not None:
+        cv2.polylines(img, [right_contour], True, color, 1, cv2.LINE_AA)
+
+
+def draw_hud(
+    img: np.ndarray,
+    snapshot: DriverStateSnapshot,
+    fps: float,
+    mar_threshold: float,
+    calibration_progress: float | None = None,
+    calibrated: bool = False,
+) -> None:
+    """Render decoupled baseline monitoring HUD in place."""
+    h, w = img.shape[:2]
+
+    # Top banner
+    banner_h = 54
+    draw_filled_rect(img, 0, 0, w, banner_h, (20, 20, 20), alpha=0.75)
+
+    # Top-left: FPS & Tracking status (independent branch R01)
+    trk_col = COLOR_OK if snapshot.tracking_status == "TRACKING_OK" else COLOR_MUTED
+    cv2.putText(img, f"TRACKING: {snapshot.tracking_status}", (10, 20), FONT, 0.48, trk_col, 1)
+    cv2.putText(img, f"FPS: {fps:.1f}  |  Blinks: {snapshot.blink_count}", (10, 42), FONT, 0.48, (200, 200, 200), 1)
+
+    # Top-right: Eye & Head independent statuses (R01)
+    eye_col = (
+        COLOR_DANGER if snapshot.eye_state == "CLOSED"
+        else COLOR_OK if snapshot.eye_state == "OPEN"
+        else COLOR_MUTED
+    )
+    cv2.putText(img, f"EYE: {snapshot.eye_state}", (w - 235, 20), FONT, 0.50, eye_col, 1)
+    head_label = "OFF(EXP)" if snapshot.head_state == "EXPERIMENTAL_DISABLED" else snapshot.head_state
+    head_col = COLOR_WARN if snapshot.head_state == "DISTRACTION_WARNING" else (180, 180, 180)
+    cv2.putText(img, f"HEAD: {head_label}", (w - 235, 42), FONT, 0.45, head_col, 1)
+
+    # Left sidebar
+    sb_w = 195
+    draw_filled_rect(img, 0, banner_h, sb_w, h, (18, 18, 18), alpha=0.65)
+    sb_x = 12
+    y0 = banner_h + 22
+
+    cal_tag = "PERSONAL" if calibrated else "DEFAULT(EXP)"
+    cv2.putText(img, f"EAR ({cal_tag})", (sb_x, y0), FONT, 0.44, (190, 210, 230), 1)
+    draw_metric_bar(
+        img, sb_x, y0 + 18, "L-EAR", snapshot.ear_left,
+        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
+    )
+    draw_metric_bar(
+        img, sb_x, y0 + 52, "R-EAR", snapshot.ear_right,
+        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
+    )
+    draw_metric_bar(
+        img, sb_x, y0 + 86, "AVG-EAR", snapshot.ear_avg,
+        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
+    )
+    draw_metric_bar(
+        img, sb_x, y0 + 124, "MAR", snapshot.mar,
+        0.0, 1.20, mar_threshold, higher_is_bad=True,
+    )
+
+    cv2.putText(
+        img,
+        f"Closed(obs): {snapshot.observed_closed_sec:.2f}s",
+        (sb_x, y0 + 162), FONT, 0.42, (220, 220, 220), 1,
+    )
+    cv2.putText(
+        img,
+        f"Evidence:    {snapshot.closure_evidence_sec:.2f}s",
+        (sb_x, y0 + 182), FONT, 0.42, (220, 220, 220), 1,
+    )
+
+    if snapshot.rel_pitch_deg is not None and snapshot.rel_yaw_deg is not None:
+        cv2.putText(
+            img,
+            f"dP:{snapshot.rel_pitch_deg:+.0f} dY:{snapshot.rel_yaw_deg:+.0f}",
+            (sb_x, y0 + 206), FONT, 0.42, (180, 180, 180), 1,
+        )
+
+    # Calibration banner if active
+    if calibration_progress is not None and calibration_progress < 1.0:
+        pct = int(calibration_progress * 100)
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.85)
+        cv2.putText(
+            img,
+            f"CALIBRATING (Look straight, eyes open)... {pct}%",
+            (sb_w + 12, banner_h + 23),
+            FONT, 0.52, COLOR_WHITE, 1,
+        )
+
+    # Bottom warning banner (R02 scientific labels)
+    if snapshot.drowsiness_state == "DROWSINESS_WARNING":
+        draw_filled_rect(img, 0, h - 46, w, h, COLOR_DANGER, alpha=0.88)
+        cv2.putText(
+            img, "DROWSINESS_WARNING: Prolonged eye closure",
+            (20, h - 16), FONT_BOLD, 0.68, COLOR_WHITE, 2,
+        )
+    elif snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE":
+        draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
+        cv2.putText(
+            img, "PROLONGED_EYE_CLOSURE: Stay alert",
+            (20, h - 16), FONT_BOLD, 0.68, (20, 20, 20), 2,
+        )
+    elif snapshot.head_state == "DISTRACTION_WARNING":
+        draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
+        cv2.putText(
+            img, "DISTRACTION_WARNING: Head deviation",
+            (20, h - 16), FONT_BOLD, 0.68, (20, 20, 20), 2,
+        )
+    elif snapshot.tracking_status == "TRACKING_LOST":
+        draw_filled_rect(img, 0, h - 40, w, h, (70, 70, 70), alpha=0.85)
+        cv2.putText(
+            img, "TRACKING_LOST: Face not detected",
+            (20, h - 13), FONT, 0.60, COLOR_WHITE, 1,
+        )

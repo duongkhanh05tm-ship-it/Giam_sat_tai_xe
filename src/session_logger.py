@@ -1,0 +1,242 @@
+"""Buffered session CSV logger and runtime rotating file logger.
+
+Origin:
+- SessionLogger: ADAPTED from A1 (murugavel03/AI-Driver-Drowsiness-Distraction-Monitor,
+  commit 0863f68d29bc67cc84259d56567799db9bcac574, utils/session_logger.py, MIT License).
+  Copyright (c) 2026 Murugavel J (MIT License) - preserved per THIRD_PARTY_NOTICES.md.
+- setup_runtime_logger(): ADAPTED from B6 (kishore1035/Drowsiness-Detector,
+  commit 960777e3489fa2a2dc731b6195aeb4ab13917232, main.py RotatingFileHandler, MIT License).
+  Copyright (c) 2026 kishore1035 (MIT License) - preserved per THIRD_PARTY_NOTICES.md.
+
+Key fixes & upgrades for DMS-BASE-01:
+- Fixed A1 monitor.py bug (`int(elapsed) % 1 == 0`) that logged and flushed on every frame.
+- Uses time-interval throttling (csv_log_interval_sec) plus immediate logging on events
+  or state transitions, with periodic flushing (csv_flush_interval_sec) and guaranteed
+  flush+close via context manager.
+- Logs decoupled R01/R02/R03/R07 fields and companion session metadata JSON.
+"""
+
+from __future__ import annotations
+
+import csv
+from dataclasses import asdict
+from datetime import datetime
+import json
+import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+import time
+from typing import Any, Callable
+
+from src.calibration import CalibrationProfile
+from src.temporal_detector import DriverStateSnapshot
+
+
+def setup_runtime_logger(
+    log_dir: str | Path | None = "logs",
+    log_filename: str = "runtime.log",
+    level: int = logging.INFO,
+) -> logging.Logger:
+    """Configure StreamHandler and optional RotatingFileHandler (from B6).
+
+    Pass log_dir=None to avoid creating files (e.g. when --no-log is set).
+    """
+    app_logger = logging.getLogger("giam_sat_tai_xe")
+    app_logger.setLevel(level)
+    close_runtime_logger(app_logger)
+
+    formatter = logging.Formatter("%(asctime)s %(levelname)s [%(name)s]: %(message)s")
+
+    if log_dir is not None:
+        log_path = Path(log_dir)
+        log_path.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            log_path / log_filename,
+            maxBytes=1_000_000,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(formatter)
+        app_logger.addHandler(file_handler)
+
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(formatter)
+    app_logger.addHandler(stream_handler)
+
+    return app_logger
+
+
+def close_runtime_logger(app_logger: logging.Logger | None = None) -> None:
+    """Close and detach all handlers so log files are not locked on Windows."""
+    target = app_logger if app_logger is not None else logging.getLogger("giam_sat_tai_xe")
+    for handler in list(target.handlers):
+        target.removeHandler(handler)
+        try:
+            handler.flush()
+            handler.close()
+        except Exception:
+            pass
+
+
+class SessionLogger:
+    """Buffered CSV session logger with periodic flush and metadata JSON sidecar."""
+
+    HEADERS: list[str] = [
+        "timestamp",
+        "elapsed_sec",
+        "source_ts_ms",
+        "tracking_status",
+        "eye_state",
+        "drowsiness_state",
+        "head_state",
+        "alert_level",
+        "ear_left",
+        "ear_right",
+        "ear_avg",
+        "ear_threshold",
+        "mar",
+        "rel_pitch_deg",
+        "rel_yaw_deg",
+        "rel_roll_deg",
+        "observed_closed_sec",
+        "closure_evidence_sec",
+        "head_deviation_sec",
+        "blink_count",
+        "fps",
+        "event",
+    ]
+
+    def __init__(
+        self,
+        log_dir: str | Path = "logs",
+        log_interval_sec: float = 0.25,
+        flush_interval_sec: float = 2.0,
+        session_prefix: str = "session",
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.log_dir = Path(log_dir)
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        self.log_interval_sec = max(0.0, float(log_interval_sec))
+        self.flush_interval_sec = max(0.1, float(flush_interval_sec))
+        self._clock = clock
+
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+        self.filepath = self.log_dir / f"{session_prefix}_{ts}.csv"
+        self.metadata_path = self.log_dir / f"{session_prefix}_{ts}.meta.json"
+
+        self._file = self.filepath.open("w", newline="", encoding="utf-8")
+        self._writer = csv.DictWriter(self._file, fieldnames=self.HEADERS)
+        self._writer.writeheader()
+        self._file.flush()
+
+        self._closed = False
+        self._last_log_ts: float = -1e9
+        self._last_flush_wall: float = self._clock()
+        self._last_state_signature: tuple[str, str, str, int] | None = None
+        self.rows_written: int = 0
+        self.flush_count: int = 1
+
+    @staticmethod
+    def _fmt(val: float | None, digits: int = 4) -> str:
+        if val is None:
+            return ""
+        return f"{val:.{digits}f}"
+
+    def write_metadata(
+        self,
+        source_desc: str,
+        config_dict: dict[str, Any],
+        calibration: CalibrationProfile | None = None,
+    ) -> None:
+        """Persist session configuration and calibration profile for reproducible evaluation."""
+        payload = {
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "csv_path": str(self.filepath),
+            "source": source_desc,
+            "config": config_dict,
+            "calibration": asdict(calibration) if calibration is not None else None,
+        }
+        with self.metadata_path.open("w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+
+    def log_snapshot(
+        self,
+        snapshot: DriverStateSnapshot,
+        source_ts_ms: int,
+        fps: float,
+        force: bool = False,
+    ) -> bool:
+        """Log snapshot if interval elapsed, state changed, event occurred, or forced."""
+        if self._closed:
+            return False
+
+        sig = (
+            snapshot.tracking_status,
+            snapshot.drowsiness_state,
+            snapshot.head_state,
+            snapshot.alert_level,
+        )
+        state_changed = sig != self._last_state_signature
+        has_event = bool(snapshot.event)
+        interval_due = (snapshot.timestamp_sec - self._last_log_ts) >= self.log_interval_sec
+
+        if not (force or state_changed or has_event or interval_due):
+            return False
+
+        row = {
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
+            "elapsed_sec": f"{snapshot.timestamp_sec:.3f}",
+            "source_ts_ms": int(source_ts_ms),
+            "tracking_status": snapshot.tracking_status,
+            "eye_state": snapshot.eye_state,
+            "drowsiness_state": snapshot.drowsiness_state,
+            "head_state": snapshot.head_state,
+            "alert_level": snapshot.alert_level,
+            "ear_left": self._fmt(snapshot.ear_left, 4),
+            "ear_right": self._fmt(snapshot.ear_right, 4),
+            "ear_avg": self._fmt(snapshot.ear_avg, 4),
+            "ear_threshold": f"{snapshot.ear_threshold:.4f}",
+            "mar": self._fmt(snapshot.mar, 4),
+            "rel_pitch_deg": self._fmt(snapshot.rel_pitch_deg, 2),
+            "rel_yaw_deg": self._fmt(snapshot.rel_yaw_deg, 2),
+            "rel_roll_deg": self._fmt(snapshot.rel_roll_deg, 2),
+            "observed_closed_sec": f"{snapshot.observed_closed_sec:.3f}",
+            "closure_evidence_sec": f"{snapshot.closure_evidence_sec:.3f}",
+            "head_deviation_sec": f"{snapshot.head_deviation_sec:.3f}",
+            "blink_count": snapshot.blink_count,
+            "fps": f"{fps:.2f}",
+            "event": snapshot.event,
+        }
+        self._writer.writerow(row)
+        self.rows_written += 1
+        self._last_log_ts = snapshot.timestamp_sec
+        self._last_state_signature = sig
+
+        now_wall = self._clock()
+        if (now_wall - self._last_flush_wall) >= self.flush_interval_sec:
+            self._file.flush()
+            self._last_flush_wall = now_wall
+            self.flush_count += 1
+        return True
+
+    def close(self) -> None:
+        if not self._closed:
+            try:
+                self._file.flush()
+                self.flush_count += 1
+            finally:
+                self._file.close()
+                self._closed = True
+
+    @property
+    def is_closed(self) -> bool:
+        return self._closed
+
+    def get_path(self) -> str:
+        return str(self.filepath)
+
+    def __enter__(self) -> "SessionLogger":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
