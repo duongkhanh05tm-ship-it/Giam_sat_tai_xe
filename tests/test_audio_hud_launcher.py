@@ -579,6 +579,80 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             )
             self.assertEqual(rc, 0)
 
+    def test_08_run_bat_executes_options_1_2_3_0_and_runtime_error_real_cmd(self) -> None:
+        """RED->GREEN regression: actually runs run.bat branches 1, 2, 3, 0 & error pause in cmd.exe."""
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sandbox = Path(tmp) / "DMS Real Branch Test"
+            (sandbox / "models").mkdir(parents=True)
+            venv_junction = sandbox / ".venv"
+            subprocess.run(
+                ["cmd.exe", "/c", "mklink", "/J", str(venv_junction), str(PROJECT_ROOT / ".venv")],
+                check=True,
+                capture_output=True,
+            )
+            try:
+                shutil.copy2(PROJECT_ROOT / "run.bat", sandbox / "run.bat")
+                (sandbox / "models" / "face_landmarker.task").write_bytes(b"stub")
+                (sandbox / "models" / "eye_state_svm.joblib").write_bytes(b"stub")
+                (sandbox / "models" / "eye_state_svm.metadata.json").write_text("{}", encoding="utf-8")
+                (sandbox / "main.py").write_text(
+                    "import json, os, sys\n"
+                    "print('STUB_MAIN_ARGV=' + json.dumps(sys.argv[1:]))\n"
+                    "if os.environ.get('STUB_FAIL') == '1':\n"
+                    "    print('Simulated runtime traceback', file=sys.stderr)\n"
+                    "    raise SystemExit(2)\n",
+                    encoding="utf-8",
+                )
+
+                # 1) Option 1 (camera), Option 2 (video), Option 3->1/2/3 (audio L1/L2/L3), Option 0 (exit)
+                res = self._run_cmd(sandbox / "run.bat", "123132330\r\n", cwd=sandbox)
+                self.assertEqual(res.returncode, 0, msg=res.stdout + "\nSTDERR:\n" + res.stderr)
+                self.assertEqual(
+                    res.stderr.strip(),
+                    "",
+                    msg=f"Unexpected cmd.exe stderr (e.g. unescaped pipe/metacharacter):\n{res.stderr}",
+                )
+                self.assertIn(
+                    'STUB_MAIN_ARGV=["--source", "0", "--mode", "ear", "--calibrate", "--compare", "--debug-roi"]',
+                    res.stdout,
+                )
+                self.assertIn(
+                    'STUB_MAIN_ARGV=["--source-prompt", "--mode", "ear", "--compare", "--debug-roi"]',
+                    res.stdout,
+                )
+                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "1"]', res.stdout)
+                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "2"]', res.stdout)
+                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "3"]', res.stdout)
+                # Verify normal completion returns cleanly to menu multiple times
+                self.assertGreaterEqual(res.stdout.count("Chọn chức năng [0-3]:"), 6)
+
+                # 2) Runtime error handling WITHOUT DMS_NO_PAUSE: must display error, pause, and return to menu
+                env_err = os.environ.copy()
+                env_err.pop("DMS_NO_PAUSE", None)
+                env_err["STUB_FAIL"] = "1"
+                res_err = subprocess.run(
+                    ["cmd.exe", "/c", str(sandbox / "run.bat")],
+                    input="1\r\n\r\n0\r\n",
+                    text=True,
+                    capture_output=True,
+                    cwd=str(sandbox),
+                    env=env_err,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=20,
+                )
+                self.assertEqual(res_err.returncode, 0, msg=res_err.stdout + res_err.stderr)
+                self.assertIn("Simulated runtime traceback", res_err.stderr)
+                self.assertIn("mã lỗi 2", res_err.stdout)
+                self.assertIn("Press any key to continue", res_err.stdout)
+                self.assertGreaterEqual(res_err.stdout.count("Chọn chức năng [0-3]:"), 2)
+            finally:
+                # Remove junction cleanly without deleting target .venv contents
+                if venv_junction.exists():
+                    os.rmdir(venv_junction)
+
     def test_06_video_source_prompt_resists_shell_injection_and_spaces(self) -> None:
         injected_marker = Path(tempfile.gettempdir()) / "dms_shell_injection_should_not_exist.txt"
         if injected_marker.exists():

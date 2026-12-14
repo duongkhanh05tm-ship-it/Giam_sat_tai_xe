@@ -120,7 +120,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.ml.benchmark_pipeline
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (72 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (73 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -138,7 +138,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng và tích hợp suy luận thời gian thực.
-- `tests/`: **72 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `20` audio/concurrency/localization/HUD/Windows launcher).
+- `tests/`: **73 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher).
 
 ---
 

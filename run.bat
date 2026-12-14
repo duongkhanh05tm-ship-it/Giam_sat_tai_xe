@@ -45,7 +45,7 @@ call :CHECK_UNIFIED_MODELS
 if errorlevel 1 goto :AFTER_RUN_PAUSE
 echo.
 echo [Khởi chạy] Giám sát trực tiếp (EAR + SVM, hiển thị vùng ảnh mắt)...
-echo             Phím tắt: Q/ESC Thoát | C Hiệu chuẩn lại | F Toàn màn hình | V Viền mắt
+echo             Phím tắt: Q/ESC Thoát, C Hiệu chuẩn lại, F Toàn màn hình, V Viền mắt
 "%VENV_PY%" main.py --source 0 --mode ear --calibrate --compare --debug-roi
 set "RUN_EXIT=%ERRORLEVEL%"
 goto :CHECK_EXIT
@@ -115,7 +115,10 @@ exit /b 0
 echo.
 if not "%RUN_EXIT%"=="0" (
     echo [LỖI] Chương trình kết thúc với mã lỗi %RUN_EXIT%. Vui lòng xem chi tiết thông báo phía trên.
+    if not defined DMS_NO_PAUSE pause
 )
+goto :MENU
+
 :AFTER_RUN_PAUSE
 if not defined DMS_NO_PAUSE pause
 goto :MENU
