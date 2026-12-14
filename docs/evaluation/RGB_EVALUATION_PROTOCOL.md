@@ -38,13 +38,19 @@ data/local_rgb/
 14. **Đeo kính** (nếu người tham gia sử dụng kính).
 
 ## 5. Quy ước gán nhãn (Template: `configs/rgb_annotation_template.json`)
-- **`eye_state_segments`:** Khoảng `[start_sec, end_sec]` với nhãn `OPEN`, `CLOSED`, hoặc `UNKNOWN` (mất mặt, che mắt, chuyển tiếp mờ không xác định).
-- **`blink_events`:** Mốc `[start_sec, end_sec]` cho từng lần chớp mắt.
-- **`prolonged_closure_events`:** Mốc `[start_sec, end_sec]` cho từng đợt nhắm mắt kéo dài (`>= 1.2s`).
-- **`context_segments`:** Nhãn ngữ cảnh phục vụ phân tích lỗi (`mild_squint`, `strong_squint`, `yawn_open`, `yawn_closed`, `head_pitch_up`, `head_pitch_down`, `head_roll`, `head_yaw`, `lighting_side`, `glasses`, ...).
+- **`eye_state_segments`:** Khoảng `[start_sec, end_sec]` với nhãn `OPEN`, `CLOSED`, hoặc `UNKNOWN` (mất mặt, che mắt, chuyển tiếp mờ không rõ, hoặc đoạn video **chưa xem**).
+- **`blink_events`:** Mốc `[start_sec, end_sec]` cho từng lần chớp mắt; mỗi blink được bấm `[B]` sẽ đồng thời gắn `eye_state = CLOSED` cho đúng khoảng nhắm mắt đó.
+- **`prolonged_closure_events`:** Mốc `[start_sec, end_sec]` cho từng đợt nhắm mắt kéo dài (`>= 1.2s`, tự động suy ra từ các đoạn `CLOSED >= 1.2s`).
+- **`context_segments` (bảng nhãn chuẩn dùng chung với `src/evaluation/rgb_annotator.py` & `rgb_eval.py`, chồng lấn hợp lệ với mọi `eye_state`):**
+  - `mild_squint` (phím `4`): Híp mắt nhẹ
+  - `strong_squint` (phím `5`): Híp mắt mạnh
+  - `yawn` (phím `6`): Ngáp (ngáp mở mắt vs ngáp nhắm mắt được tách tự động khi giao với `eye_state`)
+  - `head_pose` (phím `7`): Ngửa đầu / cúi đầu / nghiêng đầu / quay đầu
+  - `distance_or_lighting` (phím `8`): Thay đổi khoảng cách camera hoặc ánh sáng
+  - `glasses` (phím `9`): Đeo kính
 
 ## 6. Công cụ gán nhãn cục bộ không cần viết JSON (`src/evaluation/rgb_annotator.py`)
-Owner chạy trực tiếp 3 lệnh sau để mở cửa sổ xem từng video ở tốc độ `0.5x` (hoặc từng frame `[A]/[D]`), bấm phím nóng để đánh dấu `[2]` Nhắm mắt (`CLOSED`), `[B]` Chớp mắt (`Blink`), `[3]` `UNKNOWN`, `[4..8]` Ngữ cảnh và bấm `[S]` để tự xuất JSON hợp lệ (tuyệt đối không hiển thị EAR/SVM khi gán nhãn):
+Owner chạy trực tiếp 3 lệnh sau để mở cửa sổ xem từng video ở tốc độ `0.5x` (hoặc từng frame `[A]/[D]`), bấm phím nóng để đánh dấu `[1]` `OPEN`, `[2]` `CLOSED`, `[3]` `UNKNOWN`, `[B]` `Blink` (tự tạo đồng bộ `CLOSED`), `[4..9]` Ngữ cảnh, `[X]` Xóa nhãn tại vị trí hiện tại, `[Z]` Undo và `[S]` Lưu JSON (đoạn chưa xem luôn giữ `UNKNOWN`; chỉ xác nhận hoàn chỉnh khi đã xem hết video và không còn đoạn chưa đóng):
 
 ```powershell
 # 1) Gán nhãn Dev 001 (113.4s)
@@ -71,6 +77,9 @@ Owner chạy trực tiếp 3 lệnh sau để mở cửa sổ xem từng video �
   --out artifacts/evaluation/rgb_dev_s01_001_pad135.json
 ```
 
-## 7. Quy tắc khớp sự kiện & chỉ số báo cáo
-- **Khớp sự kiện (1-to-1 greedy max-overlap):** Sự kiện dự đoán khớp sự kiện gán nhãn khi giao nhau trong dung sai `±0.35s`. Báo cáo `Precision`, `Recall`, `Count Error`, `Missed Events`, `False Alarms/phút`, `Detection Delay` (median), `Recovery Delay` (median).
+## 8. Quy tắc khớp sự kiện & chỉ số báo cáo
+- **Khớp sự kiện (1-to-1 greedy max-overlap, tách dung sai theo loại sự kiện):**
+  - **Blink ngắn:** dung sai **`±0.15s`** (tránh ghép nhầm các blink liên tiếp gần nhau).
+  - **Nhắm mắt kéo dài (`>= 1.2s`):** dung sai **`±0.35s`**.
+  - Báo cáo `Precision`, `Recall`, `Count Error`, `Missed Events`, `False Alarms/phút`, `Detection Delay` (median), `Recovery Delay` (median).
 - **Không ẩn `UNKNOWN`:** Báo cáo đồng thời `valid_coverage`, `unknown_rate`, `accuracy_on_covered`, `accuracy_penalizing_unknown`, `Macro F1`, `CLOSED FNR`, `OPEN FPR`, ma trận nhầm lẫn và ma trận bất đồng EAR vs SVM.

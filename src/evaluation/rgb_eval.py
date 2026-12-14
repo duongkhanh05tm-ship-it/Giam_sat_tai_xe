@@ -47,6 +47,19 @@ from src.video_source import VideoSource, is_black_frame
 VALID_GT_STATES = ("OPEN", "CLOSED", "UNKNOWN")
 VALID_SPLITS = ("dev", "test")
 
+# Single canonical context taxonomy shared by rgb_annotator, rgb_eval, template, and protocol
+CANONICAL_CONTEXT_LABELS: dict[str, str] = {
+    "mild_squint": "Híp mắt nhẹ",
+    "strong_squint": "Híp mắt mạnh",
+    "yawn": "Ngáp",
+    "head_pose": "Góc đầu (ngửa/cúi/nghiêng/quay)",
+    "distance_or_lighting": "Khoảng cách / Ánh sáng",
+    "glasses": "Đeo kính",
+}
+
+BLINK_MATCH_TOLERANCE_SEC = 0.15
+PROLONGED_MATCH_TOLERANCE_SEC = 0.35
+
 
 @dataclass(frozen=True)
 class TimeInterval:
@@ -207,13 +220,16 @@ def match_events(
     - Detection delay = pred.start_sec - gt.start_sec (for matched events).
     - Recovery delay = pred.end_sec - gt.end_sec (for matched events).
     """
-    candidates: list[tuple[float, float, int, int]] = []
+    candidates: list[tuple[float, float, float, int, int]] = []
     for gi, g in enumerate(gt_events):
+        g_mid = 0.5 * (g.start_sec + g.end_sec)
         for pi, p in enumerate(pred_events):
             if p.start_sec <= g.end_sec + tolerance_sec and p.end_sec >= g.start_sec - tolerance_sec:
                 overlap = max(0.0, min(g.end_sec, p.end_sec) - max(g.start_sec, p.start_sec))
+                p_mid = 0.5 * (p.start_sec + p.end_sec)
+                mid_diff = abs(p_mid - g_mid)
                 start_diff = abs(p.start_sec - g.start_sec)
-                candidates.append((-overlap, start_diff, gi, pi))
+                candidates.append((-overlap, mid_diff, start_diff, gi, pi))
 
     candidates.sort()
     matched_g: set[int] = set()
@@ -221,7 +237,7 @@ def match_events(
     det_delays: list[float] = []
     rec_delays: list[float] = []
 
-    for _, _, gi, pi in candidates:
+    for _, _, _, gi, pi in candidates:
         if gi in matched_g or pi in matched_p:
             continue
         matched_g.add(gi)
@@ -352,6 +368,8 @@ def evaluate_rgb_session(
 
     active_ep_ear_start: float | None = None
     active_ep_svm_start: float | None = None
+    prev_obs_closed_ear = 0.0
+    prev_obs_closed_svm = 0.0
     last_ts = 0.0
     t_eval0 = time.perf_counter()
 
@@ -441,9 +459,13 @@ def evaluate_rgb_session(
             frame_contexts.append(resolve_contexts_at(ts, ann.get("context_segments", [])))
 
             if snap_a.event == "blink_detected":
-                pred_blinks_ear.append(TimeInterval(max(0.0, ts - 0.15), ts, "blink"))
+                dur_a = max(0.025, prev_obs_closed_ear)
+                pred_blinks_ear.append(TimeInterval(max(0.0, ts - dur_a), ts, "blink"))
             if snap_b.event == "blink_detected":
-                pred_blinks_svm.append(TimeInterval(max(0.0, ts - 0.15), ts, "blink"))
+                dur_b = max(0.025, prev_obs_closed_svm)
+                pred_blinks_svm.append(TimeInterval(max(0.0, ts - dur_b), ts, "blink"))
+            prev_obs_closed_ear = snap_a.observed_closed_sec
+            prev_obs_closed_svm = snap_b.observed_closed_sec
 
             if snap_a.alert_level >= 1 and active_ep_ear_start is None:
                 active_ep_ear_start = ts
@@ -492,6 +514,8 @@ def evaluate_rgb_session(
         "session_id": ann["session_id"],
         "split": ann["split"],
         "subject_id": ann.get("subject_id", "unknown"),
+        "annotation_confirmed_by_owner": bool(ann.get("annotation_confirmed_by_owner", False)),
+        "reviewed_until_sec": ann.get("reviewed_until_sec"),
         "video_path": str(vid_path),
         "frozen_svm_sha256": svm_clf.model_sha256,
         "roi_config": r_cfg.to_dict(),
@@ -501,13 +525,21 @@ def evaluate_rgb_session(
         "eval_wall_sec": round(time.perf_counter() - t_eval0, 3),
         "method_a_ear": {
             "frame_metrics": compute_frame_classification_metrics(gt_states, ear_states),
-            "blink_events": match_events(gt_blinks, pred_blinks_ear, duration_minutes=dur_min),
-            "prolonged_closure_events": match_events(gt_prolonged, pred_prolonged_ear, duration_minutes=dur_min),
+            "blink_events": match_events(
+                gt_blinks, pred_blinks_ear, tolerance_sec=BLINK_MATCH_TOLERANCE_SEC, duration_minutes=dur_min
+            ),
+            "prolonged_closure_events": match_events(
+                gt_prolonged, pred_prolonged_ear, tolerance_sec=PROLONGED_MATCH_TOLERANCE_SEC, duration_minutes=dur_min
+            ),
         },
         "method_b_frozen_svm": {
             "frame_metrics": compute_frame_classification_metrics(gt_states, svm_states),
-            "blink_events": match_events(gt_blinks, pred_blinks_svm, duration_minutes=dur_min),
-            "prolonged_closure_events": match_events(gt_prolonged, pred_prolonged_svm, duration_minutes=dur_min),
+            "blink_events": match_events(
+                gt_blinks, pred_blinks_svm, tolerance_sec=BLINK_MATCH_TOLERANCE_SEC, duration_minutes=dur_min
+            ),
+            "prolonged_closure_events": match_events(
+                gt_prolonged, pred_prolonged_svm, tolerance_sec=PROLONGED_MATCH_TOLERANCE_SEC, duration_minutes=dur_min
+            ),
         },
         "ear_vs_svm_disagreement": compute_ear_vs_svm_disagreement(ear_states, svm_states, svm_reasons),
         "context_breakdown": context_breakdown,

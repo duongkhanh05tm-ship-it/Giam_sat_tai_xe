@@ -3,27 +3,32 @@
 Design principles (Clean Code + UI/UX Pro Max desktop + Privacy):
 - 100% local execution using existing OpenCV + Pillow UnicodeTextRenderer (ZERO new dependencies,
   ZERO network calls, NEVER displays EAR/SVM/MediaPipe outputs so ground truth stays unbiased).
-- Minimizes Owner effort: video starts defaulted to OPEN; Owner only marks non-OPEN intervals
-  (CLOSED, UNKNOWN), frame-accurate Blinks, and Context tags (Squint, Yawn, Head Pose, Lighting)
-  using single hotkeys and saves directly to schema-validated JSON without ever editing JSON manually.
+- Tracks `reviewed_until_sec` monotonically: reviewed segments default to OPEN unless marked
+  CLOSED/UNKNOWN; UNREVIEWED tail `(reviewed_until_sec, duration_sec]` is exported strictly as
+  `UNKNOWN` (never silently confirmed as OPEN!).
+- Sets `annotation_confirmed_by_owner=True` ONLY when the full video has been reviewed AND there
+  are zero unclosed markers; partial work saves cleanly as a resumable draft.
 - Pure data model (`AnnotationTimeline`) is decoupled from OpenCV GUI for deterministic unit testing.
 """
 
 from __future__ import annotations
 
 import argparse
-from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import sys
 from typing import Any
 
 import cv2
 import numpy as np
 
-from src.evaluation.rgb_eval import VALID_GT_STATES, VALID_SPLITS, load_rgb_annotation
+from src.evaluation.rgb_eval import (
+    CANONICAL_CONTEXT_LABELS,
+    VALID_GT_STATES,
+    VALID_SPLITS,
+    load_rgb_annotation,
+)
 from src.hud import (
     BORDER_SUBTLE,
     COLOR_INFO_AMBER,
@@ -33,7 +38,6 @@ from src.hud import (
     COLOR_OK_BRIGHT,
     COLOR_WHITE,
     SURFACE_BG,
-    TEXT_DARK,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     draw_filled_rect,
@@ -46,11 +50,12 @@ PROLONGED_DERIVATION_SEC = 1.20
 BLINK_MAX_DERIVATION_SEC = 0.60
 
 CONTEXT_HOTKEYS: dict[str, tuple[str, str]] = {
-    "4": ("mild_squint", "Híp mắt nhẹ"),
-    "5": ("strong_squint", "Híp mắt mạnh"),
-    "6": ("yawn", "Ngáp"),
-    "7": ("head_pose", "Góc đầu (ngửa/cúi/nghiêng/quay)"),
-    "8": ("distance_or_lighting", "Khoảng cách / Ánh sáng"),
+    "4": ("mild_squint", CANONICAL_CONTEXT_LABELS["mild_squint"]),
+    "5": ("strong_squint", CANONICAL_CONTEXT_LABELS["strong_squint"]),
+    "6": ("yawn", CANONICAL_CONTEXT_LABELS["yawn"]),
+    "7": ("head_pose", CANONICAL_CONTEXT_LABELS["head_pose"]),
+    "8": ("distance_or_lighting", CANONICAL_CONTEXT_LABELS["distance_or_lighting"]),
+    "9": ("glasses", CANONICAL_CONTEXT_LABELS["glasses"]),
 }
 
 
@@ -80,6 +85,7 @@ class AnnotationTimeline:
         video_path_rel: str,
         duration_sec: float,
         fps: float = 30.0,
+        reviewed_until_sec: float = 0.0,
     ) -> None:
         if split not in VALID_SPLITS:
             raise ValueError(f"split must be in {VALID_SPLITS}, got {split!r}")
@@ -92,21 +98,48 @@ class AnnotationTimeline:
         self.video_path_rel = video_path_rel
         self.duration_sec = round(float(duration_sec), 4)
         self.fps = float(fps)
+        self.reviewed_until_sec = round(max(0.0, min(self.duration_sec, float(reviewed_until_sec))), 4)
 
-        # Default full timeline to OPEN so Owner only marks deviations (CLOSED, UNKNOWN, Blinks)
+        # Reviewed portion defaults to OPEN; unreviewed tail is exported strictly as UNKNOWN
         self._state_segments: list[_StateSeg] = [_StateSeg(0.0, self.duration_sec, "OPEN")]
         self._blink_events: list[tuple[float, float]] = []
         self._context_segments: list[_ContextSeg] = []
 
-        # Active open-ended markers while user is stepping/playing
-        self.active_state_mark: tuple[str, float] | None = None  # ("CLOSED"|"UNKNOWN", start_sec)
+        self.active_state_mark: tuple[str, float] | None = None
         self.active_blink_start: float | None = None
-        self.active_contexts: dict[str, float] = {}  # context_name -> start_sec
+        self.active_contexts: dict[str, float] = {}
 
-        # Bounded undo stack (max 200 snapshots)
         self._undo_stack: list[tuple[Any, ...]] = []
         self._max_undo = 200
         self.dirty = False
+
+    def mark_reviewed_to(self, now_sec: float) -> None:
+        """Advance monotonic reviewed frontier as Owner views the video."""
+        t = self._clamp_t(now_sec)
+        # Treat within 2 frames of video end as fully reviewed (avoids MP4 pos_msec rounding gap)
+        end_margin = max(2.0 / max(self.fps, 1.0), 0.08)
+        if t >= self.duration_sec - end_margin:
+            t = self.duration_sec
+        if t > self.reviewed_until_sec:
+            self.reviewed_until_sec = t
+
+    @property
+    def is_review_complete(self) -> bool:
+        end_margin = max(2.0 / max(self.fps, 1.0), 0.08)
+        return self.reviewed_until_sec >= (self.duration_sec - end_margin)
+
+    def unclosed_marker_names(self) -> list[str]:
+        names: list[str] = []
+        if self.active_state_mark is not None:
+            names.append(f"{self.active_state_mark[0]}@{self.active_state_mark[1]:.2f}s")
+        if self.active_blink_start is not None:
+            names.append(f"BLINK@{self.active_blink_start:.3f}s")
+        for ctx, st in self.active_contexts.items():
+            names.append(f"{ctx}@{st:.2f}s")
+        return names
+
+    def has_unclosed_markers(self) -> bool:
+        return bool(self.unclosed_marker_names())
 
     def _push_undo(self) -> None:
         snap = (
@@ -122,7 +155,7 @@ class AnnotationTimeline:
             self._undo_stack.pop(0)
 
     def undo(self) -> bool:
-        """Revert the last timeline mutation. Returns True if an undo step was applied."""
+        """Revert the last timeline mutation (keeps monotonic reviewed_until_sec)."""
         if not self._undo_stack:
             return False
         (
@@ -140,19 +173,25 @@ class AnnotationTimeline:
         return round(max(0.0, min(self.duration_sec, float(t))), 4)
 
     def paint_state_interval(self, start_sec: float, end_sec: float, state: str) -> None:
-        """Overwrite [start_sec, end_sec] with `state` ('OPEN'|'CLOSED'|'UNKNOWN') and normalize."""
+        """Overwrite [start_sec, end_sec] with `state` ('OPEN'|'CLOSED'|'UNKNOWN') and keep blinks consistent."""
         if state not in VALID_GT_STATES:
             raise ValueError(f"Invalid state: {state!r}")
         s = self._clamp_t(min(start_sec, end_sec))
         e = self._clamp_t(max(start_sec, end_sec))
         if e <= s:
             return
-
         self._push_undo()
         self._paint_state_no_undo(s, e, state)
+        self.mark_reviewed_to(e)
         self.dirty = True
 
     def _paint_state_no_undo(self, s: float, e: float, state: str) -> None:
+        # Keep blink_events consistent: painting OPEN or UNKNOWN over a region removes blinks inside it
+        if state in ("OPEN", "UNKNOWN"):
+            self._blink_events = [
+                (bs, be) for (bs, be) in self._blink_events if (be <= s or bs >= e)
+            ]
+
         updated: list[_StateSeg] = []
         for seg in self._state_segments:
             if seg.end_sec <= s or seg.start_sec >= e:
@@ -180,6 +219,7 @@ class AnnotationTimeline:
         if state not in VALID_GT_STATES:
             raise ValueError(f"Invalid state: {state!r}")
         t = self._clamp_t(now_sec)
+        self.mark_reviewed_to(t)
         self._push_undo()
 
         if self.active_state_mark is None:
@@ -188,23 +228,24 @@ class AnnotationTimeline:
             return f"Bắt đầu {state} tại {t:.2f}s"
 
         mark_state, start_t = self.active_state_mark
+        s, e = min(start_t, t), max(start_t, t)
         if mark_state == state:
-            if t > start_t:
-                self._paint_state_no_undo(start_t, t, mark_state)
+            if e > s:
+                self._paint_state_no_undo(s, e, mark_state)
             self.active_state_mark = None
             self.dirty = True
-            return f"Kết thúc {mark_state}: [{start_t:.2f}s - {t:.2f}s]"
+            return f"Kết thúc {mark_state}: [{s:.2f}s - {e:.2f}s]"
 
-        # Switching directly to another state closes previous mark and starts new one
-        if t > start_t:
-            self._paint_state_no_undo(start_t, t, mark_state)
+        if e > s:
+            self._paint_state_no_undo(s, e, mark_state)
         self.active_state_mark = (state, t)
         self.dirty = True
-        return f"Lưu {mark_state} [{start_t:.2f}s-{t:.2f}s], bắt đầu {state} tại {t:.2f}s"
+        return f"Lưu {mark_state} [{s:.2f}s-{e:.2f}s], bắt đầu {state} tại {t:.2f}s"
 
     def toggle_blink_mark(self, now_sec: float) -> str:
-        """Start or finish a frame-accurate blink event (also marks interval as CLOSED)."""
+        """Start or finish a frame-accurate blink event AND paint exact CLOSED frames."""
         t = self._clamp_t(now_sec)
+        self.mark_reviewed_to(t)
         self._push_undo()
         if self.active_blink_start is None:
             self.active_blink_start = t
@@ -214,18 +255,20 @@ class AnnotationTimeline:
         s = min(self.active_blink_start, t)
         e = max(self.active_blink_start, t)
         if e - s < 0.015:
-            # Single-tap fallback if user pressed B twice on same frame: mark 1-frame blink
             e = self._clamp_t(s + max(1.0 / max(self.fps, 1.0), 0.033))
         self._blink_events.append((round(s, 4), round(e, 4)))
         self._blink_events.sort()
         self._paint_state_no_undo(s, e, "CLOSED")
         self.active_blink_start = None
         self.dirty = True
-        return f"Đã lưu Blink [{s:.3f}s - {e:.3f}s] ({(e - s) * 1000:.0f}ms)"
+        return f"Đã lưu Blink + CLOSED [{s:.3f}s - {e:.3f}s] ({(e - s) * 1000:.0f}ms)"
 
     def toggle_context(self, context: str, now_sec: float) -> str:
-        """Start or finish a context tag (e.g. mild_squint, yawn, head_pose)."""
+        """Start or finish a canonical context tag overlapping freely with eye_state."""
+        if context not in CANONICAL_CONTEXT_LABELS:
+            raise ValueError(f"Unknown context label: {context!r}")
         t = self._clamp_t(now_sec)
+        self.mark_reviewed_to(t)
         self._push_undo()
         if context not in self.active_contexts:
             self.active_contexts[context] = t
@@ -240,26 +283,68 @@ class AnnotationTimeline:
         self.dirty = True
         return f"Đã lưu ngữ cảnh '{context}': [{s:.2f}s - {e:.2f}s]"
 
-    def state_at(self, t: float) -> str:
+    def delete_markers_at(self, now_sec: float) -> str:
+        """Delete any saved blink (restoring its frames to OPEN) or context segment at `now_sec`."""
+        t = self._clamp_t(now_sec)
+        blinks_hit = [(bs, be) for (bs, be) in self._blink_events if bs <= t <= be]
+        ctx_hit = [c for c in self._context_segments if c.start_sec <= t <= c.end_sec]
+        if not blinks_hit and not ctx_hit:
+            return f"Không có Blink hay ngữ cảnh nào tại {t:.2f}s để xóa."
+
+        self._push_undo()
+        for bs, be in blinks_hit:
+            self._paint_state_no_undo(bs, be, "OPEN")
+        if ctx_hit:
+            self._context_segments = [c for c in self._context_segments if not (c.start_sec <= t <= c.end_sec)]
+        self.dirty = True
+        return f"Đã xóa {len(blinks_hit)} Blink và {len(ctx_hit)} ngữ cảnh tại {t:.2f}s."
+
+    def _effective_state_segments(self) -> list[_StateSeg]:
+        """Return state segments where unreviewed tail (reviewed_until_sec, duration_sec] is UNKNOWN."""
+        if self.is_review_complete:
+            return list(self._state_segments)
+
+        cut = self.reviewed_until_sec
+        out: list[_StateSeg] = []
         for seg in self._state_segments:
+            if seg.start_sec >= cut:
+                continue
+            out.append(_StateSeg(seg.start_sec, min(seg.end_sec, cut), seg.state))
+        if cut < self.duration_sec:
+            if out and out[-1].state == "UNKNOWN" and abs(out[-1].end_sec - cut) <= 1e-3:
+                out[-1] = _StateSeg(out[-1].start_sec, self.duration_sec, "UNKNOWN")
+            else:
+                out.append(_StateSeg(cut, self.duration_sec, "UNKNOWN"))
+        return out
+
+    def state_at(self, t: float) -> str:
+        for seg in self._effective_state_segments():
             if seg.start_sec <= t <= seg.end_sec:
                 return seg.state
         return "UNKNOWN"
 
     def to_annotation_dict(self, *, confirmed_by_owner: bool = True) -> dict[str, Any]:
-        """Export canonical DMS RGB annotation dict compatible with src.evaluation.rgb_eval."""
+        """Export canonical DMS RGB annotation dict; never marks incomplete/unclosed draft as confirmed."""
+        eff_segs = self._effective_state_segments()
+        unclosed = self.unclosed_marker_names()
+        actually_confirmed = bool(confirmed_by_owner) and self.is_review_complete and (not unclosed)
+
         prolonged = [
             {
                 "start_sec": seg.start_sec,
                 "end_sec": seg.end_sec,
                 "kind": "simulated_prolonged_closure",
             }
-            for seg in self._state_segments
+            for seg in eff_segs
             if seg.state == "CLOSED" and (seg.end_sec - seg.start_sec) >= PROLONGED_DERIVATION_SEC
         ]
-        # Include explicit blinks plus any short CLOSED segments not already covered by an explicit blink
-        blinks = list(self._blink_events)
-        for seg in self._state_segments:
+        # Keep only blinks whose frames are actually CLOSED inside reviewed region
+        blinks = [
+            (bs, be)
+            for (bs, be) in self._blink_events
+            if be <= self.reviewed_until_sec + 1e-3
+        ]
+        for seg in eff_segs:
             dur = seg.end_sec - seg.start_sec
             if seg.state == "CLOSED" and 0.015 <= dur <= BLINK_MAX_DERIVATION_SEC:
                 overlaps = any(not (b_e < seg.start_sec or b_s > seg.end_sec) for b_s, b_e in blinks)
@@ -273,7 +358,10 @@ class AnnotationTimeline:
             "split": self.split,
             "subject_id": self.subject_id,
             "consent_recorded": True,
-            "annotation_confirmed_by_owner": bool(confirmed_by_owner),
+            "annotation_confirmed_by_owner": actually_confirmed,
+            "review_complete": self.is_review_complete,
+            "reviewed_until_sec": self.reviewed_until_sec,
+            "unclosed_markers_at_save": unclosed,
             "annotated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "video_path": self.video_path_rel,
             "environment": {
@@ -281,7 +369,7 @@ class AnnotationTimeline:
             },
             "eye_state_segments": [
                 {"start_sec": seg.start_sec, "end_sec": seg.end_sec, "state": seg.state}
-                for seg in self._state_segments
+                for seg in eff_segs
             ],
             "blink_events": [
                 {"start_sec": s, "end_sec": e, "kind": "visual_blink"} for s, e in blinks
@@ -293,15 +381,15 @@ class AnnotationTimeline:
             ],
         }
 
-    def save_json(self, output_path: str | Path, *, confirmed_by_owner: bool = True) -> Path:
+    def save_json(self, output_path: str | Path, *, confirmed_by_owner: bool = True) -> tuple[Path, bool]:
+        """Save validated JSON and return (saved_path, actually_confirmed)."""
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
         payload = self.to_annotation_dict(confirmed_by_owner=confirmed_by_owner)
         out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        # Self-validate against canonical evaluator loader immediately after write
         load_rgb_annotation(out)
         self.dirty = False
-        return out
+        return out, bool(payload["annotation_confirmed_by_owner"])
 
     @classmethod
     def load_existing(
@@ -313,6 +401,12 @@ class AnnotationTimeline:
         fps: float,
     ) -> "AnnotationTimeline":
         data = load_rgb_annotation(annotation_path)
+        saved_rev = float(
+            data.get(
+                "reviewed_until_sec",
+                duration_sec if data.get("annotation_confirmed_by_owner") else 0.0,
+            )
+        )
         tl = cls(
             session_id=str(data["session_id"]),
             split=str(data["split"]),
@@ -320,13 +414,21 @@ class AnnotationTimeline:
             video_path_rel=video_path_rel,
             duration_sec=duration_sec,
             fps=fps,
+            reviewed_until_sec=saved_rev,
         )
         segs = [
             _StateSeg(float(s["start_sec"]), float(s["end_sec"]), str(s["state"]))
             for s in data.get("eye_state_segments", [])
         ]
         if segs:
-            tl._state_segments = sorted(segs, key=lambda x: x.start_sec)
+            # Keep user labels up to reviewed_until_sec; unreviewed tail restores to default OPEN as user continues viewing
+            restored: list[_StateSeg] = []
+            for seg in sorted(segs, key=lambda x: x.start_sec):
+                if not tl.is_review_complete and seg.start_sec >= tl.reviewed_until_sec and seg.state == "UNKNOWN":
+                    restored.append(_StateSeg(seg.start_sec, seg.end_sec, "OPEN"))
+                else:
+                    restored.append(seg)
+            tl._state_segments = restored
         tl._blink_events = sorted(
             (float(b["start_sec"]), float(b["end_sec"])) for b in data.get("blink_events", [])
         )
@@ -353,66 +455,59 @@ def _draw_annotator_overlay(
     status_msg: str,
 ) -> np.ndarray:
     """Render clean Vietnamese desktop annotation HUD + colored timeline bar onto a copy of frame."""
-    # Scale large 1280x720 video slightly if needed or draw directly onto copy
     disp = frame.copy()
     h, w = disp.shape[:2]
     tr = get_default_text_renderer()
 
-    # Top bar: file, timestamp, playback state, active markers
-    top_h = 60
+    top_h = 62
     draw_filled_rect(disp, 0, 0, w, top_h, SURFACE_BG, alpha=0.86)
     cv2.line(disp, (0, top_h), (w, top_h), BORDER_SUBTLE, 1)
 
     cur_state = timeline.state_at(now_sec)
     st_col = COLOR_OK_BRIGHT if cur_state == "OPEN" else (COLOR_L3_RED if cur_state == "CLOSED" else COLOR_INFO_AMBER)
     play_txt = "TẠM DỪNG" if paused else f"ĐANG PHÁT {speed:.2f}x"
-    header = f"Gán nhãn RGB: {timeline.session_id} ({timeline.split.upper()})  |  {play_txt}"
-    tr.draw_text(disp, header, 12, 8, TEXT_PRIMARY, size=16, bold=True, max_width=w - 280)
+    rev_pct = int(round(100.0 * timeline.reviewed_until_sec / max(timeline.duration_sec, 1e-6)))
+    header = f"Gán nhãn RGB: {timeline.session_id} ({timeline.split.upper()}) | {play_txt} | Đã xem {rev_pct}%"
+    tr.draw_text(disp, header, 12, 8, TEXT_PRIMARY, size=15, bold=True, max_width=w - 360)
 
     time_txt = f"{now_sec:06.3f}s / {timeline.duration_sec:06.2f}s  [Frame {frame_idx}/{total_frames}]"
-    tr.draw_text(disp, time_txt, w - 340, 10, COLOR_L1_YELLOW, size=14, bold=True, mono=True)
+    tr.draw_text(disp, time_txt, w - 345, 10, COLOR_L1_YELLOW, size=14, bold=True, mono=True)
 
     active_parts: list[str] = [f"Nhãn tại đây: {cur_state}"]
     if timeline.active_state_mark is not None:
-        active_parts.append(f"ĐANG ĐÁNH DẤU {timeline.active_state_mark[0]} từ {timeline.active_state_mark[1]:.2f}s")
+        active_parts.append(f"ĐANG MỞ {timeline.active_state_mark[0]} từ {timeline.active_state_mark[1]:.2f}s")
     if timeline.active_blink_start is not None:
-        active_parts.append(f"ĐANG ĐÁNH DẤU BLINK từ {timeline.active_blink_start:.3f}s")
+        active_parts.append(f"ĐANG MỞ BLINK từ {timeline.active_blink_start:.3f}s")
     if timeline.active_contexts:
-        ctx_list = ", ".join(timeline.active_contexts.keys())
-        active_parts.append(f"Ngữ cảnh đang mở: {ctx_list}")
-    tr.draw_text(disp, "  •  ".join(active_parts), 12, 34, st_col, size=13, bold=True, max_width=w - 24)
+        active_parts.append("Ngữ cảnh đang mở: " + ", ".join(timeline.active_contexts.keys()))
+    tr.draw_text(disp, "  •  ".join(active_parts), 12, 35, st_col, size=13, bold=True, max_width=w - 24)
 
-    # Bottom bar: visual timeline + hotkeys + status toast
-    bot_h = 92
+    bot_h = 96
     y0 = h - bot_h
     draw_filled_rect(disp, 0, y0, w, h, SURFACE_BG, alpha=0.88)
     cv2.line(disp, (0, y0), (w, y0), BORDER_SUBTLE, 1)
 
-    # Timeline track
     bar_x, bar_y, bar_w, bar_h = 16, y0 + 12, w - 32, 18
     cv2.rectangle(disp, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (40, 40, 40), -1)
     dur = max(timeline.duration_sec, 1e-6)
-    for seg in timeline._state_segments:
+    for seg in timeline._effective_state_segments():
         x1 = bar_x + int((seg.start_sec / dur) * bar_w)
         x2 = bar_x + int((seg.end_sec / dur) * bar_w)
         col = COLOR_OK_BRIGHT if seg.state == "OPEN" else (COLOR_L3_RED if seg.state == "CLOSED" else COLOR_MUTED)
         cv2.rectangle(disp, (x1, bar_y), (max(x1 + 1, x2), bar_y + bar_h), col, -1)
-    # Blink markers (bright yellow ticks)
     for b_s, _b_e in timeline._blink_events:
         bx = bar_x + int((b_s / dur) * bar_w)
         cv2.line(disp, (bx, bar_y - 3), (bx, bar_y + bar_h + 3), COLOR_L1_YELLOW, 2)
-    # Playhead
     px = bar_x + int((now_sec / dur) * bar_w)
     cv2.line(disp, (px, bar_y - 5), (px, bar_y + bar_h + 5), COLOR_WHITE, 2)
     cv2.rectangle(disp, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), BORDER_SUBTLE, 1)
 
-    # Hotkey cheat sheet (2 compact lines)
-    keys1 = "[Space] Phát/Dừng | [A/D] -/+1 frame | [J/L] -/+2s | [[/]] Tốc độ | [2] Nhắm (CLOSED) | [3] UNKNOWN | [B] Blink"
-    keys2 = "[4] Híp nhẹ | [5] Híp mạnh | [6] Ngáp | [7] Góc đầu | [8] Ánh sáng/KC | [Z] Undo | [S] Lưu JSON | [Q] Thoát"
-    tr.draw_text(disp, keys1, 14, y0 + 36, TEXT_PRIMARY, size=12, max_width=w - 28)
-    tr.draw_text(disp, keys2, 14, y0 + 56, TEXT_SECONDARY, size=12, max_width=w - 28)
+    keys1 = "[Space] Phát/Dừng | [A/D] -/+1 frame | [J/L] -/+2s | [[/]] Tốc độ | [1] OPEN | [2] CLOSED | [3] UNKNOWN | [B] Blink"
+    keys2 = "[4] Híp nhẹ | [5] Híp mạnh | [6] Ngáp | [7] Góc đầu | [8] Ánh sáng/KC | [9] Kính | [X] Xóa tại đây | [Z] Undo | [S] Lưu | [Q] Thoát"
+    tr.draw_text(disp, keys1, 14, y0 + 36, TEXT_PRIMARY, size=11, max_width=w - 28)
+    tr.draw_text(disp, keys2, 14, y0 + 55, TEXT_SECONDARY, size=11, max_width=w - 28)
     if status_msg:
-        tr.draw_text(disp, f"Thông báo: {status_msg}", 14, y0 + 74, COLOR_L1_YELLOW, size=12, bold=True, max_width=w - 28)
+        tr.draw_text(disp, f"Thông báo: {status_msg}", 14, y0 + 75, COLOR_L1_YELLOW, size=12, bold=True, max_width=w - 28)
 
     return disp
 
@@ -444,11 +539,16 @@ def run_interactive_annotator(
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     duration_sec = total_frames / fps if (fps > 0 and total_frames > 0) else 1.0
 
+    start_frame = 0
     if out_path.is_file():
         timeline = AnnotationTimeline.load_existing(
             out_path, video_path_rel=rel_vid, duration_sec=duration_sec, fps=fps
         )
-        status_msg = f"Đã nạp lại file gán nhãn sẵn có: {out_path.name}"
+        if not timeline.is_review_complete and timeline.reviewed_until_sec > 0.0:
+            start_frame = min(max(0, total_frames - 1), int(round(timeline.reviewed_until_sec * fps)))
+            status_msg = f"Tiếp tục bản nháp từ {timeline.reviewed_until_sec:.2f}s ({out_path.name})."
+        else:
+            status_msg = f"Đã nạp lại file gán nhãn hoàn chỉnh: {out_path.name} (có thể xem/sửa và bấm S để lưu)."
     else:
         timeline = AnnotationTimeline(
             session_id=vpath.stem,
@@ -458,16 +558,16 @@ def run_interactive_annotator(
             duration_sec=duration_sec,
             fps=fps,
         )
-        status_msg = "Mặc định toàn video là OPEN. Bấm Space để phát, [2] đánh dấu CLOSED, [B] đánh dấu Blink."
+        status_msg = "Bấm Space để phát (0.5x). Đoạn đã xem mặc định OPEN; đoạn chưa xem giữ UNKNOWN."
 
     win_name = f"Gán nhãn RGB — {vpath.name}"
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     cv2.resizeWindow(win_name, 1280, 720)
 
     speeds = [0.25, 0.5, 1.0, 2.0]
-    speed_idx = 1  # Start at 0.5x so Owner catches blinks easily
+    speed_idx = 1
     paused = True
-    frame_idx = 0
+    frame_idx = start_frame
     is_fullscreen = False
     canvas: np.ndarray | None = None
     geom: tuple[int, int, int, int] | None = None
@@ -483,7 +583,8 @@ def run_interactive_annotator(
         return clamped, fr, t_s
 
     try:
-        frame_idx, cur_frame, now_sec = _seek_and_read(0)
+        frame_idx, cur_frame, now_sec = _seek_and_read(start_frame)
+        timeline.mark_reviewed_to(now_sec)
         while cur_frame is not None:
             disp = _draw_annotator_overlay(
                 cur_frame,
@@ -514,20 +615,19 @@ def run_interactive_annotator(
             key = cv2.waitKey(wait_ms) & 0xFF
 
             if key in (ord("q"), ord("Q"), 27):
-                if timeline.dirty:
-                    timeline.save_json(out_path, confirmed_by_owner=True)
-                    print(f"[RGB Annotator] Tự động lưu trước khi thoát -> {out_path}")
                 break
             elif key == ord(" "):
                 paused = not paused
             elif key in (ord("d"), ord("D"), ord(".")):
                 paused = True
                 frame_idx, cur_frame, now_sec = _seek_and_read(frame_idx + 1)
+                timeline.mark_reviewed_to(now_sec)
             elif key in (ord("a"), ord("A"), ord(",")):
                 paused = True
                 frame_idx, cur_frame, now_sec = _seek_and_read(frame_idx - 1)
             elif key in (ord("l"), ord("L")):
                 frame_idx, cur_frame, now_sec = _seek_and_read(frame_idx + int(round(2.0 * fps)))
+                timeline.mark_reviewed_to(now_sec)
             elif key in (ord("j"), ord("J")):
                 frame_idx, cur_frame, now_sec = _seek_and_read(frame_idx - int(round(2.0 * fps)))
             elif key == ord("["):
@@ -544,14 +644,25 @@ def run_interactive_annotator(
                 status_msg = timeline.toggle_state_mark("UNKNOWN", now_sec)
             elif key in (ord("b"), ord("B")):
                 status_msg = timeline.toggle_blink_mark(now_sec)
-            elif chr(key) in CONTEXT_HOTKEYS if key < 128 else False:
+            elif key in (ord("x"), ord("X")):
+                status_msg = timeline.delete_markers_at(now_sec)
+            elif key < 128 and chr(key) in CONTEXT_HOTKEYS:
                 ctx_key, _label_vi = CONTEXT_HOTKEYS[chr(key)]
                 status_msg = timeline.toggle_context(ctx_key, now_sec)
             elif key in (ord("z"), ord("Z")):
                 status_msg = "Đã hoàn tác (Undo)." if timeline.undo() else "Không còn thao tác để hoàn tác."
             elif key in (ord("s"), ord("S")):
-                timeline.save_json(out_path, confirmed_by_owner=True)
-                status_msg = f"ĐÃ LƯU THÀNH CÔNG -> {out_path.name}"
+                _saved, confirmed = timeline.save_json(out_path, confirmed_by_owner=True)
+                unclosed = timeline.unclosed_marker_names()
+                if confirmed:
+                    status_msg = f"ĐÃ LƯU HOÀN CHỈNH (ĐÃ XÁC NHẬN) -> {out_path.name}"
+                elif unclosed:
+                    status_msg = f"ĐÃ LƯU NHÁP — còn đoạn CHƯA ĐÓNG: {', '.join(unclosed)}!"
+                else:
+                    status_msg = (
+                        f"ĐÃ LƯU NHÁP (mới xem tới {timeline.reviewed_until_sec:.1f}s/{timeline.duration_sec:.1f}s; "
+                        "phần chưa xem giữ UNKNOWN)."
+                    )
             elif key in (ord("f"), ord("F")):
                 is_fullscreen = not is_fullscreen
                 cv2.setWindowProperty(
@@ -566,9 +677,15 @@ def run_interactive_annotator(
                     cur_frame = next_fr
                     pos_ms = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
                     now_sec = (pos_ms / 1000.0) if pos_ms > 0 else (frame_idx / max(fps, 1.0))
+                    timeline.mark_reviewed_to(now_sec)
                 else:
                     paused = True
-                    status_msg = "Đã hết video. Bấm [S] để lưu JSON hoặc [J]/[A] để xem lại."
+                    timeline.mark_reviewed_to(timeline.duration_sec)
+                    unclosed = timeline.unclosed_marker_names()
+                    if unclosed:
+                        status_msg = f"Hết video! CẢNH BÁO còn đoạn chưa đóng: {', '.join(unclosed)} — hãy đóng rồi bấm [S]."
+                    else:
+                        status_msg = "Đã xem hết video! Bấm [S] để lưu bản gán nhãn đã xác nhận."
 
             try:
                 if cv2.getWindowProperty(win_name, cv2.WND_PROP_VISIBLE) < 1:
@@ -576,6 +693,11 @@ def run_interactive_annotator(
             except Exception:
                 break
     finally:
+        # Auto-save draft safely if user closed window (Q, ESC, or clicking X) with unsaved edits
+        if timeline.dirty or timeline.reviewed_until_sec > 0.0:
+            _saved, confirmed = timeline.save_json(out_path, confirmed_by_owner=True)
+            tag = "HOÀN CHỈNH" if confirmed else "BẢN NHÁP (có thể mở lại tiếp tục)"
+            print(f"[RGB Annotator] Đã lưu {tag} -> {out_path}")
         cap.release()
         cv2.destroyAllWindows()
 
@@ -586,7 +708,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Local single-hotkey RGB video ground-truth annotator (DMS-ML-04 Phase B)."
     )
-    parser.add_argument("--video", required=True, help="Path to local RGB video (e.g. data/local_rgb/dev/videos/rgb_dev_s01_001.mp4)")
+    parser.add_argument(
+        "--video",
+        required=True,
+        help="Path to local RGB video (e.g. data/local_rgb/dev/videos/rgb_dev_s01_001.mp4)",
+    )
     parser.add_argument("--split", choices=VALID_SPLITS, required=True, help="Dataset split: 'dev' or 'test'")
     parser.add_argument("--subject-id", default="S01", help="Participant ID (default: S01)")
     parser.add_argument("--out", default=None, help="Optional output annotation JSON path")

@@ -341,9 +341,18 @@ class TestDMSML04RGBEvaluationHarness(unittest.TestCase):
             self.assertEqual(report["method_a_ear"]["frame_metrics"]["gt_known_frames"], 6)
             self.assertEqual(report["method_b_frozen_svm"]["frame_metrics"]["gt_known_frames"], 6)
 
-    def test_04_local_annotator_timeline_intervals_blinks_undo_and_json_roundtrip(self) -> None:
+    def test_04_local_annotator_quality_gate_invariants_and_resumable_drafts(self) -> None:
         import tempfile
-        from src.evaluation.rgb_annotator import AnnotationTimeline
+        from src.evaluation.rgb_annotator import AnnotationTimeline, CONTEXT_HOTKEYS
+        from src.evaluation.rgb_eval import (
+            BLINK_MATCH_TOLERANCE_SEC,
+            CANONICAL_CONTEXT_LABELS,
+            TimeInterval,
+            match_events,
+        )
+
+        # Check 7: Annotator context hotkeys stay 100% synced with canonical context taxonomy
+        self.assertEqual({ctx for ctx, _ in CONTEXT_HOTKEYS.values()}, set(CANONICAL_CONTEXT_LABELS.keys()))
 
         tl = AnnotationTimeline(
             session_id="rgb_dev_s01_001",
@@ -353,44 +362,81 @@ class TestDMSML04RGBEvaluationHarness(unittest.TestCase):
             duration_sec=30.0,
             fps=30.0,
         )
-        # Default timeline is 100% OPEN
+        # Check 2: Before viewing, ENTIRE video is UNKNOWN (never silently confirmed OPEN!)
+        self.assertEqual(tl.state_at(5.0), "UNKNOWN")
+        self.assertFalse(tl.to_annotation_dict()["annotation_confirmed_by_owner"])
+
+        # Advance reviewed frontier to 22.0s; [0..22] defaults OPEN while (22..30] stays UNKNOWN
+        tl.mark_reviewed_to(22.0)
         self.assertEqual(tl.state_at(5.0), "OPEN")
+        self.assertEqual(tl.state_at(25.0), "UNKNOWN")
 
-        # Mark a 2.5s prolonged closure [10.0, 12.5]
-        tl.toggle_state_mark("CLOSED", 10.0)
-        tl.toggle_state_mark("CLOSED", 12.5)
-        self.assertEqual(tl.state_at(11.0), "CLOSED")
-        self.assertEqual(tl.state_at(13.0), "OPEN")
-
-        # Mark a 100ms blink [5.0, 5.1]
+        # Check 1: Blink B creates CLOSED frames AND painting OPEN over it prunes the blink
         tl.toggle_blink_mark(5.0)
-        tl.toggle_blink_mark(5.1)
-        self.assertEqual(tl.state_at(5.05), "CLOSED")
+        tl.toggle_blink_mark(5.12)
+        self.assertEqual(tl.state_at(5.06), "CLOSED")
+        self.assertEqual(len(tl.to_annotation_dict()["blink_events"]), 1)
+        tl.paint_state_interval(4.9, 5.2, "OPEN")
+        self.assertEqual(tl.state_at(5.06), "OPEN")
+        self.assertEqual(len(tl.to_annotation_dict()["blink_events"]), 0)
 
-        # Mark UNKNOWN [20.0, 22.0] and mild_squint context [15.0, 18.0]
-        tl.toggle_state_mark("UNKNOWN", 20.0)
-        tl.toggle_state_mark("UNKNOWN", 22.0)
-        tl.toggle_context("mild_squint", 15.0)
-        tl.toggle_context("mild_squint", 18.0)
+        # Re-add a valid blink [6.0, 6.1] and a prolonged closure [10.0, 12.5] (even stepping backward!)
+        tl.toggle_blink_mark(6.0)
+        tl.toggle_blink_mark(6.1)
+        tl.toggle_state_mark("CLOSED", 12.5)
+        tl.toggle_state_mark("CLOSED", 10.0)
+        self.assertEqual(tl.state_at(11.0), "CLOSED")
 
-        # Undo last context end -> context re-opens, then re-close
-        self.assertTrue(tl.undo())
-        self.assertIn("mild_squint", tl.active_contexts)
-        tl.toggle_context("mild_squint", 18.0)
+        # Check 3: Overlapping contexts (mild_squint + head_pose) coexist cleanly with OPEN & CLOSED
+        tl.toggle_context("mild_squint", 9.0)
+        tl.toggle_context("mild_squint", 14.0)
+        tl.toggle_context("head_pose", 10.5)
+        tl.toggle_context("head_pose", 13.0)
 
+        # Check 5: Unclosed marker blocks confirmation even if video were fully reviewed
+        tl.toggle_context("yawn", 18.0)  # intentionally left open
+        self.assertTrue(tl.has_unclosed_markers())
         with tempfile.TemporaryDirectory() as tmp:
-            out_p = tl.save_json(Path(tmp) / "rgb_dev_s01_001.json", confirmed_by_owner=True)
-            reloaded = AnnotationTimeline.load_existing(
-                out_p, video_path_rel="../videos/rgb_dev_s01_001.mp4", duration_sec=30.0, fps=30.0
+            draft_p, confirmed_draft = tl.save_json(Path(tmp) / "rgb_dev_s01_001.json", confirmed_by_owner=True)
+            self.assertFalse(confirmed_draft)
+
+            # Undo closes/removes the unclosed yawn start while keeping reviewed_until_sec monotonic
+            self.assertTrue(tl.undo())
+            self.assertFalse(tl.has_unclosed_markers())
+            self.assertAlmostEqual(tl.reviewed_until_sec, 22.0, places=3)
+
+            # Check 4: Reload partial draft, resume to end (within 2 frames of 30.0s), delete saved blink, save confirmed
+            tl.save_json(draft_p, confirmed_by_owner=True)
+            resumed = AnnotationTimeline.load_existing(
+                draft_p, video_path_rel="../videos/rgb_dev_s01_001.mp4", duration_sec=30.0, fps=30.0
             )
-            data = reloaded.to_annotation_dict(confirmed_by_owner=True)
-            self.assertTrue(data["annotation_confirmed_by_owner"])
-            self.assertEqual(len(data["prolonged_closure_events"]), 1)
-            self.assertAlmostEqual(data["prolonged_closure_events"][0]["start_sec"], 10.0, places=3)
-            self.assertEqual(len(data["blink_events"]), 1)
-            self.assertEqual(len(data["context_segments"]), 1)
-            self.assertEqual(data["context_segments"][0]["context"], "mild_squint")
-            self.assertEqual(reloaded.state_at(21.0), "UNKNOWN")
+            self.assertAlmostEqual(resumed.reviewed_until_sec, 22.0, places=3)
+            self.assertEqual(resumed.state_at(11.0), "CLOSED")
+            self.assertEqual(resumed.state_at(25.0), "UNKNOWN")
+
+            # Edit saved marker after reload using delete_markers_at (key X)
+            resumed.delete_markers_at(6.05)
+            self.assertEqual(resumed.state_at(6.05), "OPEN")
+
+            # Review through end-of-video (29.96s within 2 frames of 30.0s -> complete)
+            resumed.mark_reviewed_to(29.96)
+            self.assertTrue(resumed.is_review_complete)
+            self.assertEqual(resumed.state_at(25.0), "OPEN")
+            _final_p, confirmed_final = resumed.save_json(draft_p, confirmed_by_owner=True)
+            self.assertTrue(confirmed_final)
+
+        # Check 6: Rapid adjacent blinks (0.40s apart) MUST NOT cross-match with tighter ±0.15s tolerance
+        gt_blinks = [TimeInterval(10.0, 10.12, "blink"), TimeInterval(10.50, 10.62, "blink")]
+        pred_only_second = [TimeInterval(10.48, 10.60, "blink")]
+        m_blink = match_events(gt_blinks, pred_only_second, tolerance_sec=BLINK_MATCH_TOLERANCE_SEC)
+        self.assertEqual(m_blink["matched_tp"], 1)
+        self.assertEqual(m_blink["missed_events"], 1)
+        self.assertAlmostEqual(m_blink["detection_delay_sec_median"], -0.02, places=3)
+        # Prediction 0.30s away from a missed blink must NOT falsely match at ±0.15s
+        pred_too_far = [TimeInterval(10.35, 10.42, "blink")]
+        m_far = match_events([TimeInterval(10.0, 10.10, "blink")], pred_too_far, tolerance_sec=BLINK_MATCH_TOLERANCE_SEC)
+        self.assertEqual(m_far["matched_tp"], 0)
+        self.assertEqual(m_far["false_alarms"], 1)
 
 
 if __name__ == "__main__":
