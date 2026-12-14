@@ -65,7 +65,23 @@ Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước
 .\.venv\Scripts\python.exe -m src.analyze_session
 ```
 
-### 4. Chạy kiểm thử tự động
+### 4. Chuẩn bị & Kiểm định MRL Eye Dataset (`DMS-ML-01`)
+
+```powershell
+# Tải và giải nén an toàn (kiểm tra Zip Slip) vào data/raw/mrl_eye/
+.\.venv\Scripts\python.exe -m src.ml_data.acquisition
+
+# Kiểm định toàn bộ ảnh, phát hiện trùng lặp và sinh manifest CSV
+.\.venv\Scripts\python.exe -m src.ml_data.validate_mrl
+
+# Chia tập độc lập chủ thể tái lập (seed=42) + kiểm tra leakage
+.\.venv\Scripts\python.exe -m src.ml_data.split_mrl --seed 42
+
+# Sinh biểu đồ EDA
+.\.venv\Scripts\python.exe -m src.ml_data.eda_mrl
+```
+
+### 5. Chạy kiểm thử tự động
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -76,6 +92,7 @@ Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước
 ## Tài liệu liên quan
 
 - [Báo cáo nghiên cứu mã nguồn mở](docs/research/REPOSITORY_REVIEW.md)
+- [Báo cáo kiểm định & chia tập MRL Eye Dataset (DMS-ML-01)](docs/research/MRL_DATASET_REVIEW.md)
 - [Báo cáo tích hợp Baseline (DMS-BASE-01)](docs/implementation/BASELINE_INTEGRATION.md)
 - [Thông báo bản quyền & mã nguồn bên thứ ba](THIRD_PARTY_NOTICES.md)
 - [Tiến độ dự án](PROGRESS.md)

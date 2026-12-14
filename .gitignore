@@ -21,6 +21,16 @@ __pycache__/
 
 # Datasets, binary models & runtime outputs
 datasets/
+data/raw/
+data/processed/
+data/local_rgb/
+data/manifests/*.csv
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
 models/*.task
 models/*.joblib
 models/*.pkl

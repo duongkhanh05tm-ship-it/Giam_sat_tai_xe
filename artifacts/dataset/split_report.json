@@ -1,0 +1,162 @@
+{
+  "split_version": "dms_ml_01_v1",
+  "algorithm": "deterministic_seeded_subject_balanced_search",
+  "random_seed": 42,
+  "num_trials": 4000,
+  "target_ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "manifest_sha256": "37dcdebdc05ec0d3bb2cc871c1a518a1362237572295c9020bad9c7f14cfe433",
+  "test_set_locked": true,
+  "total_valid_images": 84827,
+  "leakage_checks": {
+    "subject_overlap_train_val": 0,
+    "subject_overlap_train_test": 0,
+    "subject_overlap_val_test": 0,
+    "content_hash_overlap_train_val": 0,
+    "content_hash_overlap_train_test": 0,
+    "content_hash_overlap_val_test": 0,
+    "passed": true
+  },
+  "splits": {
+    "train": {
+      "subject_count": 24,
+      "subjects": [
+        "s0001",
+        "s0002",
+        "s0003",
+        "s0004",
+        "s0007",
+        "s0009",
+        "s0010",
+        "s0011",
+        "s0013",
+        "s0014",
+        "s0016",
+        "s0018",
+        "s0020",
+        "s0021",
+        "s0023",
+        "s0024",
+        "s0025",
+        "s0030",
+        "s0031",
+        "s0032",
+        "s0033",
+        "s0034",
+        "s0036",
+        "s0037"
+      ],
+      "image_count": 59506,
+      "image_ratio": 0.7015,
+      "eye_state_counts": {
+        "CLOSED": 29018,
+        "OPEN": 30488
+      },
+      "closed_ratio": 0.4876,
+      "glasses_counts": {
+        "0": 41967,
+        "1": 17539
+      },
+      "illumination_counts": {
+        "0": 37539,
+        "1": 21967
+      },
+      "reflection_counts": {
+        "0": 46055,
+        "1": 3488,
+        "2": 9963
+      },
+      "sensor_counts": {
+        "01": 48132,
+        "02": 10253,
+        "03": 1121
+      },
+      "gender_counts": {
+        "0": 39437,
+        "1": 20069
+      }
+    },
+    "val": {
+      "subject_count": 8,
+      "subjects": [
+        "s0005",
+        "s0006",
+        "s0008",
+        "s0015",
+        "s0019",
+        "s0028",
+        "s0029",
+        "s0035"
+      ],
+      "image_count": 12654,
+      "image_ratio": 0.1492,
+      "eye_state_counts": {
+        "CLOSED": 6450,
+        "OPEN": 6204
+      },
+      "closed_ratio": 0.5097,
+      "glasses_counts": {
+        "0": 9679,
+        "1": 2975
+      },
+      "illumination_counts": {
+        "0": 9142,
+        "1": 3512
+      },
+      "reflection_counts": {
+        "0": 11267,
+        "1": 1130,
+        "2": 257
+      },
+      "sensor_counts": {
+        "01": 12012,
+        "02": 642
+      },
+      "gender_counts": {
+        "0": 12654
+      }
+    },
+    "test": {
+      "subject_count": 5,
+      "subjects": [
+        "s0012",
+        "s0017",
+        "s0022",
+        "s0026",
+        "s0027"
+      ],
+      "image_count": 12667,
+      "image_ratio": 0.1493,
+      "eye_state_counts": {
+        "CLOSED": 6443,
+        "OPEN": 6224
+      },
+      "closed_ratio": 0.5086,
+      "glasses_counts": {
+        "0": 9229,
+        "1": 3438
+      },
+      "illumination_counts": {
+        "0": 6882,
+        "1": 5785
+      },
+      "reflection_counts": {
+        "0": 8848,
+        "1": 1330,
+        "2": 2489
+      },
+      "sensor_counts": {
+        "01": 9927,
+        "02": 1097,
+        "03": 1643
+      },
+      "gender_counts": {
+        "0": 11019,
+        "1": 1648
+      }
+    }
+  }
+}

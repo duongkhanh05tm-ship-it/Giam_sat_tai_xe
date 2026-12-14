@@ -1,0 +1,16 @@
+{
+  "dataset_name": "MRL Eye Dataset",
+  "publisher": "Media Research Lab (MRL), Department of Computer Science, VSB - Technical University of Ostrava",
+  "official_page_url": "https://mrl.cs.vsb.cz/eyedataset.html",
+  "official_primary_zip_url": "https://mrl.cs.vsb.cz/data/eyedataset/mrlEyes_2018_01.zip",
+  "download_url": "https://www.kaggle.com/api/v1/datasets/download/imadeddinedjerarda/mrl-eye-dataset",
+  "is_mirror": true,
+  "archive_filename": "mrl_eye_kaggle_mirror.zip",
+  "acquired_utc": "2026-12-14T15:32:32Z",
+  "archive_size_bytes": 346112303,
+  "archive_sha256_self_computed": "e8f2b623fa3c9c392dde635503cd772772980b11df5fc6e516b27080a6e24ac6",
+  "checksum_note": "Self-computed locally after download; no official SHA-256 digest was published on mrl.cs.vsb.cz for independent verification.",
+  "extracted_file_count": 84898,
+  "extracted_size_bytes": 328196521,
+  "license_terms_note": "Publicly available academic/research dataset (VSB-TUO). No explicit SPDX open-source license (MIT/Apache/CC-BY) is declared on the official page; raw images must NOT be redistributed in Git. Cite Radovan Fusek (ISVC 2018)."
+}

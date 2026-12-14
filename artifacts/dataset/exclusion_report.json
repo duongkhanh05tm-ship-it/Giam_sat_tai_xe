@@ -1,0 +1,54 @@
+{
+  "total_image_files": 84898,
+  "valid_images": 84827,
+  "excluded_images": 71,
+  "exclusion_reason_counts": {
+    "CONFLICTING_DUPLICATE_LABEL": 66,
+    "INTRA_SUBJECT_DUPLICATE": 5
+  },
+  "duplicate_stats": {
+    "duplicate_hash_groups_total": 38,
+    "conflicting_label_groups": 33,
+    "conflicting_label_images_excluded": 66,
+    "cross_subject_same_label_groups": 0,
+    "cross_subject_images_excluded": 0,
+    "intra_subject_duplicate_groups": 5,
+    "intra_subject_duplicate_images_excluded": 5
+  },
+  "policy": {
+    "CONFLICTING_DUPLICATE_LABEL": "All copies excluded because identical bytes carry conflicting labels.",
+    "CROSS_SUBJECT_DUPLICATE": "All copies excluded to guarantee zero cross-subject / cross-split content leakage.",
+    "INTRA_SUBJECT_DUPLICATE": "First deterministic copy retained; redundant exact duplicates within same subject excluded."
+  },
+  "sample_excluded_paths_by_reason": {
+    "CONFLICTING_DUPLICATE_LABEL": [
+      "mrleyedataset/Close-Eyes/s0012_00704_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_00343_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_00354_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_00363_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_00429_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01788_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01789_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01790_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01835_0_1_0_1_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01855_0_1_0_1_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01857_0_1_0_1_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_01875_0_1_0_1_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02237_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02308_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02394_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02433_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02512_0_1_0_1_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02674_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02678_0_1_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0013_02682_0_1_0_0_0_01.png"
+    ],
+    "INTRA_SUBJECT_DUPLICATE": [
+      "mrleyedataset/Close-Eyes/s0029_00099_0_0_0_0_0_01.png",
+      "mrleyedataset/Close-Eyes/s0029_00100_0_0_0_0_0_01.png",
+      "mrleyedataset/Open-Eyes/s0021_00916_0_1_1_0_0_01.png",
+      "mrleyedataset/Open-Eyes/s0021_00921_0_1_1_0_0_01.png",
+      "mrleyedataset/Open-Eyes/s0021_00953_0_1_1_0_0_01.png"
+    ]
+  }
+}
