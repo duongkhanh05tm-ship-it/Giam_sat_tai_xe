@@ -2,118 +2,153 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-ML-03`, nhánh `dms-ml-03`):**
-> - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** Chạy trên MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `c`), cảnh báo âm thanh 3 cấp (`1.2s / 2.0s / 4.0s`) trên 1 worker duy nhất, recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/fullscreen giữ tỷ lệ. **Được giữ nguyên làm đối chứng** (manual seated verification vẫn đang chờ Owner nghiệm thu).
+> **Trạng thái hiện tại (`DMS-ML-03B`, nhánh `dms-ml-03b`):**
+> - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `C`), cảnh báo 3 cấp (`1.2s / 2.0s / 4.0s`), recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/maximize/fullscreen giữ tỷ lệ.
 > - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không chứng minh hiệu năng webcam RGB.**
-> - **Tích hợp thời gian thực (`DMS-ML-03`):** Đã tích hợp cắt Eye ROI giải phẫu có căn chỉnh roll (`src/eye_roi.py`), nạp mô hình đóng băng 1 lần có kiểm tra SHA-256 (`src/svm_eye_classifier.py`), chế độ CLI `--mode ear`, `--mode svm`, `--compare` / `--shadow-svm`, `--debug-roi`, logging `dms_ml_03_v1` và benchmark pipeline. **Chưa triển khai Hybrid Fusion hoàn chỉnh (`DMS-ML-04`).**
+> - **Tích hợp SVM thời gian thực (`DMS-ML-03`, `fec1844`):** Cắt Eye ROI giải phẫu có căn chỉnh roll (`src/eye_roi.py`), nạp mô hình đóng băng 1 lần có xác minh SHA-256 (`src/svm_eye_classifier.py`), chế độ `--mode ear`, `--mode svm`, `--compare`, `--debug-roi`, logging `dms_ml_03_v1`.
+> - **Nâng cấp UX, Âm thanh & Windows Launcher (`DMS-ML-03B`):**
+>   - Âm thanh cảnh báo 3 cấp kéo dài, phân biệt rõ mức độ khẩn cấp (`L1` 2 tiếng dài `880Hz`, `L2` luân phiên `900/1200Hz`, `L3` còi FM `850–1500Hz`), chạy trên 1 worker duy nhất, hỗ trợ ngắt ngay khi tăng cấp hoặc phục hồi mắt mở (`sounddevice`; fallback `winsound` có giới hạn ngắt giữa chừng).
+>   - Việt hóa toàn bộ giao diện HUD hiển thị (`src/localization.py`) và render chữ tiếng Việt có dấu sắc nét qua Pillow + cache LRU giới hạn (`src/unicode_text.py`), giữ nguyên enum/CSV/nhãn mô hình nội bộ.
+>   - Bộ khởi chạy Windows tối giản gồm **`setup.bat`** và **`run.bat`** (không cần gõ lệnh Python thủ công).
+> - **Chưa triển khai:** Hybrid Fusion hoàn chỉnh (`DMS-ML-04`) và ứng dụng desktop PySide6.
 
 ---
 
-## Kiến trúc & Thành phần hiện có
+## Khởi chạy nhanh trên Windows (Khuyến nghị)
 
-- `main.py`: Điểm vào dòng lệnh (CLI) hỗ trợ cả webcam và tệp video.
-- `configs/baseline_config.json`: Cấu hình tập trung cho ngưỡng thử nghiệm (EAR, thời lượng đóng mắt, cảnh báo, logging).
-- `src/face_landmarker.py`: Bộ bọc **MediaPipe Tasks API** (`FaceLandmarker`, `RunningMode.VIDEO`) với timestamp millisecond tăng nghiêm ngặt.
-- `src/video_source.py`: Đọc thống nhất webcam (đồng hồ monotonic độ phân giải cao) và video file (timestamp nguồn + fallback theo FPS).
-- `src/face_metrics.py`: Tính toán EAR 2 mắt (có bảo vệ chia 0), MAR vành môi trong (đã sửa lỗi từ baseline A1) và ước lượng Head Pose tương thích NumPy 2.x.
-- `src/calibration.py`: Hiệu chuẩn đầu phiên theo trimmed median cho EAR cá nhân hóa và góc đầu trung tính (R04/R05).
-- `src/temporal_detector.py`: Bộ phân tích hành vi theo thời gian thực (tách biệt trạng thái theo R01–R03, phân biệt chớp mắt ngắn với nhắm mắt kéo dài, không cộng thời gian `TRACKING_LOST`).
-- `src/alert_system.py`: Cảnh báo âm thanh không chặn luồng bằng `sounddevice` (tổng hợp sóng sine NumPy, fallback `winsound`), ưu tiên leo thang mức cảnh báo.
-- `src/session_logger.py` & `src/analyze_session.py`: Ghi log CSV theo chu kỳ/sự kiện + metadata JSON và vẽ biểu đồ hậu kỳ.
-- `src/hud.py` & `src/pipeline.py`: Hiển thị HUD OpenCV tách biệt trạng thái và điều phối vòng lặp xử lý (giữ nguyên làm baseline đối chứng).
-- `src/eye_preprocessing.py`: Module tiền xử lý ảnh mắt dùng chung (hỗ trợ rõ ràng `GRAY`/`BGR`/`RGB`, resize, chuẩn hóa per-image, bảo vệ ảnh lỗi/đồng nhất).
-- `src/eye_roi.py` & `src/svm_eye_classifier.py`: Cắt vuông vùng mắt giải phẫu có căn chỉnh roll cục bộ, cổng chất lượng ROI thử nghiệm, nạp mô hình SVM đóng băng 1 lần có xác minh SHA-256 và tổng hợp 2 mắt (`DMS-ML-03`).
-- `src/ml_data/`: Pipeline tải an toàn, kiểm định streaming, chia tập độc lập chủ thể (`seed=42`) và EDA cho MRL Eye Dataset (`DMS-ML-01`).
-- `src/ml/` & `configs/ml_training_config.json`: Data Integrity Gate, trích xuất HOG có memmap cache resumable, huấn luyện `LinearSVC` phân giai đoạn, Model Freeze Gate, đánh giá Locked Test và benchmark pipeline (`DMS-ML-02`, `DMS-ML-03`).
-- `tests/`: Bộ kiểm thử tự động `unittest` (**52 tests**: 34 baseline + 5 MRL dataset + 7 HOG+SVM training + 6 real-time SVM integration).
+> **An toàn thử nghiệm:** Chỉ thử nghiệm khi ngồi cố định tại bàn/phòng an toàn. **Tuyệt đối không** thử nghiệm khi đang điều khiển phương tiện giao thông. Hệ thống là sản phẩm học phần, không phải thiết bị an toàn ô tô đã được chứng nhận và không đảm bảo đánh thức người đang ngủ.
+
+### Bước 1: Thiết lập môi trường (chỉ cần chạy lần đầu hoặc khi thiếu thư viện)
+
+Nhấp đúp **`setup.bat`** tại thư mục gốc dự án. Script sẽ:
+- Kiểm tra Python tương thích (`3.10 – 3.12`) và tạo `.venv` (giữ nguyên `.venv` nếu đã tồn tại, không xóa/ghi đè).
+- Hỏi xác nhận `[Y/N]` trước khi cài đặt từ `requirements.txt` và chạy `pip check`.
+- Kiểm tra sự tồn tại của các tệp model cục bộ (`models/face_landmarker.task`, `models/eye_state_svm.joblib`, `models/eye_state_svm.metadata.json`) mà không tự tải dataset hay tự huấn luyện lại.
+
+### Bước 2: Mở menu giám sát
+
+Nhấp đúp **`run.bat`** tại thư mục gốc dự án để chọn chế độ:
+
+| Phím | Chức năng | Ghi chú |
+|---|---|---|
+| `[1]` | **Giám sát bằng EAR** (mặc định, hiệu chuẩn webcam) | Chỉ cần `face_landmarker.task` (không cần model SVM) |
+| `[2]` | **Giám sát bằng SVM** (HOG + Linear SVM đóng băng) | Cần `face_landmarker.task` + `eye_state_svm.joblib` + metadata |
+| `[3]` | **So sánh EAR và SVM** | Ghi nhận đồng thời cả 2; **EAR** điều khiển cảnh báo |
+| `[4]` | **Phân tích video có sẵn** | Chọn EAR / SVM / So sánh rồi nhập đường dẫn video an toàn |
+| `[5]` | **Nghe thử âm thanh cảnh báo** (`Cấp 1 / Cấp 2 / Cấp 3`) | Không cần webcam hay model |
+| `[0]` | **Thoát** | Thoát sạch |
 
 ---
 
-## Cài đặt & Chuẩn bị model
+## Hệ thống âm thanh cảnh báo 3 cấp (Cấu hình thử nghiệm)
 
-Môi trường sử dụng virtual environment có sẵn `.venv` (Python 3.12.8, OpenCV 5.1.0, MediaPipe 1.3.0, NumPy 2.5.5, scikit-learn 1.10.0, scikit-image 0.26.0, sounddevice 0.5.6).
+Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) và phục hồi mắt mở (`0.5s`) được giữ nguyên từ `DMS-BASE-03` và có thể cấu hình tại `configs/baseline_config.json`:
 
-Nếu chưa có tệp model `models/face_landmarker.task`, tải từ nguồn chính thức MediaPipe (Apache-2.0):
+| Cấp | Ngưỡng nhắm mắt | Dạng âm thanh (Experimental Default) | Thời lượng mẫu | Chu kỳ lặp (start-to-start) | Âm lượng (tối đa `0.45`) |
+|---|---|---|---:|---:|---:|
+| **L0** | `< 1.2s` | Không phát âm thanh | — | — | — |
+| **L1 — Nhắc nhở** | `>= 1.2s` | 2 tiếng dài `880 Hz` (`700ms` + nghỉ `200ms` + `700ms`) | `1.60s` | `3.00s` | `0.28` |
+| **L2 — Cảnh báo nguy hiểm** | `>= 2.0s` | Luân phiên cao/thấp `900 / 1200 Hz` (`8 × 250ms`) | `2.00s` | `2.40s` | `0.34` |
+| **L3 — Cảnh báo khẩn cấp** | `>= 4.0s` | Còi biến thiên liên tục FM `850 – 1500 Hz` (`4 × 600ms`) | `2.40s` | `2.65s` | `0.40` |
+
+- **Ưu tiên & Ngắt:** Tăng cấp (`L1 -> L2 -> L3`) hoặc phục hồi mắt mở (`clear()`) sẽ ngắt ngay âm thanh cũ trên backend `sounddevice` (không chờ phát hết mẫu cũ, không tạo hàng đợi tồn đọng).
+- **Giới hạn fallback `winsound`:** Nếu `sounddevice` không khả dụng, hệ thống chuyển sang `winsound.Beep` chia lát `<= 150ms`; do Win32 `Beep` là lệnh đồng bộ, việc ngắt chỉ xảy ra ở biên lát (không tức thời như `sounddevice`).
+
+---
+
+## Hướng dẫn chạy qua dòng lệnh (CLI cho nhà phát triển)
+
+### 1. Chạy với Webcam & Video
 
 ```powershell
-.\.venv\Scripts\python.exe -m src.model_downloader
-```
-
----
-
-## Hướng dẫn chạy
-
-> **An toàn thử nghiệm:** Chỉ thử nghiệm khi ngồi cố định tại bàn/phòng an toàn. **Tuyệt đối không** thử nghiệm khi đang điều khiển phương tiện giao thông.
-
-### 1. Chạy với Webcam
-
-```powershell
-# Chạy webcam chế độ EAR baseline kèm hiệu chuẩn thích ứng (tối đa 10 giây, không nạp SVM)
+# Chế độ EAR baseline kèm hiệu chuẩn thích ứng (không nạp model SVM)
 .\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate
 
-# Chạy webcam chế độ SVM thời gian thực (mô hình đóng băng HOG + LinearSVC)
+# Chế độ SVM thời gian thực (mô hình đóng băng HOG + LinearSVC)
 .\.venv\Scripts\python.exe main.py --source 0 --mode svm
 
-# Chạy chế độ so sánh EAR vs SVM (ghi log cả 2; EAR điều khiển cảnh báo)
+# Chế độ so sánh EAR vs SVM (ghi log cả 2; EAR điều khiển cảnh báo)
 .\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate --compare
 
-# Chạy chế độ Debug Eye ROI (hiển thị 2 khung cắt mắt giải phẫu, không lưu ảnh)
+# Chế độ Debug Eye ROI (hiển thị 2 khung cắt mắt giải phẫu, không lưu ảnh)
 .\.venv\Scripts\python.exe main.py --source 0 --mode svm --compare --debug-roi
 
-# Chạy không bật âm thanh hoặc không ghi log CSV
+# Phân tích tệp video có sẵn
+.\.venv\Scripts\python.exe main.py --source "path\to\sample_video.mp4" --mode ear
+
+# Nghe thử âm thanh cảnh báo (level 1, 2 hoặc 3; không cần webcam/model)
+.\.venv\Scripts\python.exe main.py --test-audio 1
+.\.venv\Scripts\python.exe main.py --test-audio 2
+.\.venv\Scripts\python.exe main.py --test-audio 3
+
+# Tắt âm thanh hoặc tắt ghi log CSV
 .\.venv\Scripts\python.exe main.py --source 0 --no-audio --no-log
 ```
 
-Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước, maximize và giữ nguyên tỷ lệ khung hình): `q` hoặc `ESC` để thoát an toàn, `c` để hiệu chuẩn lại (re-calibrate), `f` để bật/tắt fullscreen, `r` để đặt lại bộ đếm phiên, `v` để bật/tắt viền mắt.
+**Phím tắt trong cửa sổ giám sát** (hỗ trợ thay đổi kích thước, phóng to, toàn màn hình và giữ nguyên tỷ lệ khung hình):
+- `Q` hoặc `ESC`: Thoát an toàn
+- `C`: Hiệu chuẩn lại (re-calibrate EAR & góc đầu trung tính)
+- `F`: Bật/tắt toàn màn hình (fullscreen)
+- `V`: Bật/tắt vẽ viền mắt
+- `R`: Đặt lại bộ đếm phiên
 
-### 2. Chạy với tệp Video có sẵn
+### 2. Phân tích hậu kỳ log phiên & Tải model MediaPipe
 
 ```powershell
-.\.venv\Scripts\python.exe main.py --source path\to\sample_video.mp4
-```
+# Tải model MediaPipe Face Landmarker chính thức (Apache-2.0) nếu chưa có
+.\.venv\Scripts\python.exe -m src.model_downloader
 
-### 3. Phân tích hậu kỳ log phiên
-
-```powershell
+# Vẽ biểu đồ phân tích hậu kỳ từ log CSV phiên gần nhất
 .\.venv\Scripts\python.exe -m src.analyze_session
 ```
 
-### 4. Chuẩn bị & Kiểm định MRL Eye Dataset (`DMS-ML-01`)
+### 3. Quy trình Dữ liệu & Huấn luyện mô hình (Chỉ chạy qua CLI)
 
 ```powershell
-# Tải và giải nén an toàn (kiểm tra Zip Slip) vào data/raw/mrl_eye/
+# DMS-ML-01: Chuẩn bị & kiểm định MRL Eye Dataset
 .\.venv\Scripts\python.exe -m src.ml_data.acquisition
-
-# Kiểm định toàn bộ ảnh, phát hiện trùng lặp và sinh manifest CSV
 .\.venv\Scripts\python.exe -m src.ml_data.validate_mrl
-
-# Chia tập độc lập chủ thể tái lập (seed=42) + kiểm tra leakage
 .\.venv\Scripts\python.exe -m src.ml_data.split_mrl --seed 42
-
-# Sinh biểu đồ EDA
 .\.venv\Scripts\python.exe -m src.ml_data.eda_mrl
-```
 
-### 5. Huấn luyện & Đánh giá HOG + Linear SVM (`DMS-ML-02`, trên MRL IR)
-
-> **Lưu ý:** Mô hình hiện tại được huấn luyện trên **MRL Eye Dataset (ảnh mắt hồng ngoại IR)** và **chưa tích hợp vào webcam runtime**. Binary `models/eye_state_svm.joblib` được gitignore; chạy các lệnh dưới đây để tái tạo cục bộ.
-
-```powershell
-# Kiểm định toàn vẹn dữ liệu & decoded-pixel leakage gate
+# DMS-ML-02: Kiểm định toàn vẹn dữ liệu, huấn luyện HOG + LinearSVC và đánh giá Locked Test
 .\.venv\Scripts\python.exe -m src.ml.data_integrity
-
-# Huấn luyện phân giai đoạn (Train/Val) và Model Freeze Gate
 .\.venv\Scripts\python.exe -m src.ml.train_svm --config configs/ml_training_config.json
-
-# Đánh giá duy nhất một lần trên Locked Test + offline benchmark + biểu đồ
 .\.venv\Scripts\python.exe -m src.ml.evaluate_svm --config configs/ml_training_config.json
+
+# Benchmark hiệu năng pipeline (EAR / SVM / Compare / Unicode HUD / Audio)
+.\.venv\Scripts\python.exe -m src.ml.benchmark_pipeline
 ```
 
-### 6. Chạy kiểm thử tự động (52 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (71 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+---
+
+## Kiến trúc & Thành phần chính
+
+- `setup.bat` & `run.bat`: Bộ khởi chạy Windows tối giản (kiểm tra môi trường, kiểm tra model theo từng chế độ, menu tiếng Việt, bảo vệ đường dẫn có dấu cách/ký tự đặc biệt).
+- `main.py`: Điểm vào CLI hỗ trợ webcam, video (`--source` / `--source-prompt`) và nghe thử âm thanh (`--test-audio`).
+- `configs/baseline_config.json` & `src/config.py`: Cấu hình tập trung (EAR, temporal thresholds, âm thanh 3 cấp, ROI/SVM) có kiểm định đầu vào chặt chẽ.
+- `src/alert_system.py`: Bộ phát âm thanh cảnh báo 1 worker duy nhất, tổng hợp sóng `float32` có fade-in/out không clipping, cache 3 mẫu giới hạn, ưu tiên ngắt khi tăng cấp và phục hồi.
+- `src/localization.py` & `src/unicode_text.py`: Bảng Việt hóa chuẩn cho lớp hiển thị và trình vẽ chữ Unicode tiếng Việt bằng Pillow + cache mặt nạ alpha LRU giới hạn (không cần cài thêm thư viện).
+- `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
+- `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
+- `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng và tích hợp suy luận thời gian thực.
+- `tests/`: **71 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `19` audio/concurrency/localization/HUD/Windows launcher).
+
+---
+
+## Xử lý sự cố thường gặp
+
+- **Thiếu `.venv`:** Chạy `setup.bat` để tạo môi trường ảo và kiểm tra thư viện.
+- **Thiếu `models/face_landmarker.task`:** Chạy `.\.venv\Scripts\python.exe -m src.model_downloader`.
+- **Thiếu `models/eye_state_svm.joblib`:** Chế độ `[1] EAR` vẫn hoạt động bình thường; để dùng `[2] SVM` hoặc `[3] So sánh`, cần tái lập mô hình qua lệnh `src.ml.train_svm` ở mục 3.
+- **Không mở được webcam / hình đen:** Đảm bảo không có ứng dụng khác chiếm webcam và kiểm tra nắp che camera; HUD sẽ báo rõ *"Không có hình ảnh camera"* thay vì đếm nhầm thời gian nhắm mắt.
+- **Không nghe thấy âm thanh:** Kiểm tra loa Windows và chạy mục `[5]` trong `run.bat` (`--test-audio 1|2|3`). Nếu máy không có thiết bị âm thanh, hệ thống tự chuyển sang chế độ cảnh báo hình ảnh (`visual_only`) mà không bị lỗi dừng chương trình.
 
 ---
 

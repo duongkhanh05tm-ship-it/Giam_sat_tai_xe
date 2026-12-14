@@ -39,6 +39,7 @@ from src.face_metrics import (
     mouth_aspect_ratio,
 )
 from src.hud import draw_eye_contours, draw_hud, fit_frame_to_window
+from src.localization import WINDOW_TITLE_VI
 from src.session_logger import SessionLogger, close_runtime_logger, setup_runtime_logger
 from src.svm_eye_classifier import (
     DualEyeSVMOutput,
@@ -49,7 +50,7 @@ from src.temporal_detector import DriverStateSnapshot, DriverTemporalAnalyzer, F
 from src.video_source import VideoSource, is_black_frame
 
 
-WINDOW_NAME = "Giam Sat Tai Xe - Driver Monitor"
+WINDOW_NAME = WINDOW_TITLE_VI
 
 
 @dataclass
@@ -167,6 +168,7 @@ def run_baseline_monitor(
             2: cfg.alert_repeat_level2_sec,
             3: cfg.alert_repeat_level3_sec,
         },
+        config=cfg,
     )
 
     video: VideoSource | None = None

@@ -19,6 +19,7 @@ import sys
 import traceback
 from typing import Sequence
 
+from src.alert_system import AlertSystem
 from src.config import BaselineConfig, DEFAULT_CONFIG_PATH
 from src.pipeline import run_baseline_monitor
 
@@ -102,12 +103,79 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Run without OpenCV GUI window (useful for automated tests)",
     )
     parser.add_argument(
+        "--test-audio",
+        type=int,
+        choices=(1, 2, 3),
+        default=None,
+        help="Play one finite audio preview for alert level 1, 2, or 3 without opening webcam or loading models",
+    )
+    parser.add_argument(
+        "--source-prompt",
+        action="store_true",
+        help="Safely prompt for a local video file path via stdin (immune to shell injection)",
+    )
+    parser.add_argument(
         "--max-frames",
         type=int,
         default=None,
         help="Stop cleanly after processing N frames",
     )
     return parser
+
+
+def _run_audio_preview(config: BaselineConfig, level: int) -> int:
+    """Play a single finite preview of Level 1/2/3 using the canonical AlertSystem."""
+    level_names = {
+        1: "Cấp 1 — Nhắc nhở",
+        2: "Cấp 2 — Cảnh báo nguy hiểm",
+        3: "Cấp 3 — Cảnh báo khẩn cấp",
+    }
+    alerter: AlertSystem | None = None
+    try:
+        config.validate()
+        alerter = AlertSystem(
+            cooldown_sec=config.alert_cooldown_sec,
+            enable_audio=config.enable_audio,
+            config=config,
+        )
+        spec = alerter.pattern_specs[int(level)]
+        print(
+            f"[Nghe thử âm thanh] {level_names[int(level)]} | "
+            f"backend={alerter.backend_name} | thời lượng={spec.duration_sec:.2f}s "
+            f"(nhấn Ctrl+C để dừng sớm)"
+        )
+        if not config.enable_audio:
+            print("[Nghe thử âm thanh] Chế độ --no-audio đang bật; bỏ qua phát ra loa.")
+            return 0
+        if alerter.backend_name not in ("sounddevice", "winsound"):
+            print("[LỖI] Không tìm thấy thiết bị âm thanh khả dụng trên máy.", file=sys.stderr)
+            return 1
+        alerter.preview_level(int(level))
+        print("[Nghe thử âm thanh] Hoàn tất.")
+        return 0
+    except KeyboardInterrupt:
+        print("\n[Nghe thử âm thanh] Đã dừng theo yêu cầu người dùng.")
+        return 0
+    except Exception as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return 1
+    finally:
+        if alerter is not None:
+            alerter.close()
+
+
+def _resolve_video_path_from_stdin() -> str:
+    """Safely read and validate a local video file path from stdin without shell execution."""
+    raw = input("Nhập đường dẫn tệp video (ví dụ: C:\\Videos\\test.mp4): ").strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ('"', "'"):
+        raw = raw[1:-1].strip()
+    if not raw:
+        raise ValueError("Đường dẫn tệp video trống.")
+    vid_path = Path(raw)
+    if not vid_path.is_file():
+        raise FileNotFoundError(f"Không tìm thấy tệp video: {vid_path}")
+    return str(vid_path)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -131,10 +199,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.enable_head_pose_exp:
         config.enable_head_pose_warning = True
 
+    if args.test_audio is not None:
+        return _run_audio_preview(config=config, level=int(args.test_audio))
+
+    source_arg: str = args.source
+    if args.source_prompt:
+        try:
+            source_arg = _resolve_video_path_from_stdin()
+        except Exception as exc:
+            print(f"[LỖI] {exc}", file=sys.stderr)
+            return 1
+
     try:
         config.validate()
         summary = run_baseline_monitor(
-            source=args.source,
+            source=source_arg,
             config=config,
             run_calibration=args.calibrate,
             enable_log=not args.no_log,

@@ -63,11 +63,33 @@ class BaselineConfig:
     head_distraction_sec: float = 2.0
 
     # Alert & logging settings
-    alert_cooldown_sec: float = 2.0
-    alert_repeat_level1_sec: float = 2.0
-    alert_repeat_level2_sec: float = 1.0
-    alert_repeat_level3_sec: float = 0.5
+    # Repeat intervals are measured START-TO-START (from start of one pattern to start of next).
+    alert_cooldown_sec: float = 3.0
+    alert_repeat_level1_sec: float = 3.0
+    alert_repeat_level2_sec: float = 2.4
+    alert_repeat_level3_sec: float = 2.65
     enable_audio: bool = True
+    audio_sample_rate: int = 44100
+    audio_fade_ms: int = 15
+    audio_max_volume: float = 0.45
+    # Level 1 (Nhắc nhở): 2 long tones (700ms + 200ms gap + 700ms = 1.60s) @ 880 Hz
+    audio_l1_freq_hz: float = 880.0
+    audio_l1_tone_ms: int = 700
+    audio_l1_gap_ms: int = 200
+    audio_l1_pulses: int = 2
+    audio_l1_volume: float = 0.28
+    # Level 2 (Cảnh báo nguy hiểm): alternating 900/1200 Hz, 8x250ms = 2.00s
+    audio_l2_freq_low_hz: float = 900.0
+    audio_l2_freq_high_hz: float = 1200.0
+    audio_l2_segment_ms: int = 250
+    audio_l2_segments: int = 8
+    audio_l2_volume: float = 0.34
+    # Level 3 (Cảnh báo khẩn cấp): continuous FM siren 850-1500 Hz, 4x600ms = 2.40s
+    audio_l3_freq_low_hz: float = 850.0
+    audio_l3_freq_high_hz: float = 1500.0
+    audio_l3_cycle_ms: int = 600
+    audio_l3_cycles: int = 4
+    audio_l3_volume: float = 0.40
     csv_log_interval_sec: float = 0.25
     csv_flush_interval_sec: float = 2.0
     log_dir: str = "logs"
@@ -128,6 +150,7 @@ class BaselineConfig:
             raise ValueError("max_dt_sec must be > 0")
         if self.alert_cooldown_sec < 0.0:
             raise ValueError("alert_cooldown_sec must be >= 0")
+        self._validate_audio_config()
         if self.detection_mode not in ("ear", "svm"):
             raise ValueError(f"detection_mode must be 'ear' or 'svm', got {self.detection_mode!r}")
         if not (1.0 <= self.roi_padding_scale <= 3.0):
@@ -136,6 +159,62 @@ class BaselineConfig:
             raise ValueError(f"roi_min_size_px must be >= 8, got {self.roi_min_size_px}")
         if not (0.0 <= self.roi_max_oob_ratio <= 0.5):
             raise ValueError(f"roi_max_oob_ratio must be in [0.0, 0.5], got {self.roi_max_oob_ratio}")
+
+    def _validate_audio_config(self) -> None:
+        """Validate audio pattern parameters to prevent negative durations, invalid freqs, or clipping."""
+        if not (8000 <= int(self.audio_sample_rate) <= 96000):
+            raise ValueError(f"audio_sample_rate must be in [8000, 96000], got {self.audio_sample_rate}")
+        if not (0 <= int(self.audio_fade_ms) <= 100):
+            raise ValueError(f"audio_fade_ms must be in [0, 100], got {self.audio_fade_ms}")
+        if not (0.05 <= float(self.audio_max_volume) <= 0.80):
+            raise ValueError(f"audio_max_volume must be in [0.05, 0.80], got {self.audio_max_volume}")
+
+        for name, vol in (
+            ("audio_l1_volume", self.audio_l1_volume),
+            ("audio_l2_volume", self.audio_l2_volume),
+            ("audio_l3_volume", self.audio_l3_volume),
+        ):
+            if not (0.01 <= float(vol) <= float(self.audio_max_volume)):
+                raise ValueError(f"{name} must be in [0.01, {self.audio_max_volume}], got {vol}")
+
+        nyquist_safe = 0.45 * float(self.audio_sample_rate)
+        for name, freq in (
+            ("audio_l1_freq_hz", self.audio_l1_freq_hz),
+            ("audio_l2_freq_low_hz", self.audio_l2_freq_low_hz),
+            ("audio_l2_freq_high_hz", self.audio_l2_freq_high_hz),
+            ("audio_l3_freq_low_hz", self.audio_l3_freq_low_hz),
+            ("audio_l3_freq_high_hz", self.audio_l3_freq_high_hz),
+        ):
+            if not (100.0 <= float(freq) <= min(4000.0, nyquist_safe)):
+                raise ValueError(f"{name} must be in [100, {min(4000.0, nyquist_safe):.0f}] Hz, got {freq}")
+
+        if self.audio_l2_freq_high_hz <= self.audio_l2_freq_low_hz:
+            raise ValueError("audio_l2_freq_high_hz must be > audio_l2_freq_low_hz")
+        if self.audio_l3_freq_high_hz <= self.audio_l3_freq_low_hz:
+            raise ValueError("audio_l3_freq_high_hz must be > audio_l3_freq_low_hz")
+
+        if self.audio_l1_tone_ms <= 0 or self.audio_l1_gap_ms < 0 or self.audio_l1_pulses < 1:
+            raise ValueError("Invalid L1 duration/pulse settings")
+        if self.audio_l2_segment_ms <= 0 or self.audio_l2_segments < 2:
+            raise ValueError("Invalid L2 segment settings")
+        if self.audio_l3_cycle_ms <= 0 or self.audio_l3_cycles < 1:
+            raise ValueError("Invalid L3 siren cycle settings")
+
+        l1_dur = (self.audio_l1_tone_ms * self.audio_l1_pulses + self.audio_l1_gap_ms * (self.audio_l1_pulses - 1)) / 1000.0
+        l2_dur = (self.audio_l2_segment_ms * self.audio_l2_segments) / 1000.0
+        l3_dur = (self.audio_l3_cycle_ms * self.audio_l3_cycles) / 1000.0
+        for lvl, rep, dur in (
+            (1, self.alert_repeat_level1_sec, l1_dur),
+            (2, self.alert_repeat_level2_sec, l2_dur),
+            (3, self.alert_repeat_level3_sec, l3_dur),
+        ):
+            if rep <= 0.0:
+                raise ValueError(f"alert_repeat_level{lvl}_sec must be > 0, got {rep}")
+            if rep < dur:
+                raise ValueError(
+                    f"alert_repeat_level{lvl}_sec ({rep}s, start-to-start) must be >= "
+                    f"pattern duration ({dur:.2f}s) to avoid self-overlap"
+                )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

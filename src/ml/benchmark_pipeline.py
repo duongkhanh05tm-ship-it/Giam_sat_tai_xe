@@ -32,16 +32,25 @@ import numpy as np
 import psutil
 from skimage import data as skdata
 
+from src.alert_system import AlertSystem
 from src.config import BaselineConfig
 from src.eye_roi import EyeROIConfig, extract_dual_eye_rois
 from src.face_landmarker import MediaPipeFaceLandmarker
-from src.hud import draw_debug_roi_inset, draw_eye_contours, draw_hud
+from src.hud import draw_eye_contours, draw_hud
 from src.pipeline import run_baseline_monitor
 from src.svm_eye_classifier import RealTimeSVMEyeClassifier, SVMEyeClassifierConfig
+from src.unicode_text import UnicodeTextRenderer
 
 
 def _rss_mb() -> float:
     return round(psutil.Process(os.getpid()).memory_info().rss / (1024.0 * 1024.0), 2)
+
+
+def _peak_rss_mb() -> float:
+    """Return true OS-tracked peak RSS (peak_wset on Windows; fallback to current rss)."""
+    mi = psutil.Process(os.getpid()).memory_info()
+    peak_bytes = getattr(mi, "peak_wset", mi.rss)
+    return round(peak_bytes / (1024.0 * 1024.0), 2)
 
 
 def _stats_ms(values: list[float]) -> dict[str, Any]:
@@ -140,10 +149,89 @@ def _measure_offscreen_hud_ms(
             debug_roi=debug_roi,
             dual_roi=dual_roi,
         )
-        if debug_roi and dual_roi is not None:
-            draw_debug_roi_inset(canvas, dual_roi, None)
         times_ms.append((time.perf_counter() - t0) * 1000.0)
     return _stats_ms(times_ms)
+
+
+def _measure_unicode_text_ms(face_bgr: np.ndarray, num_iters: int = 100) -> dict[str, Any]:
+    """Measure steady-state cached Unicode Vietnamese text draw latency."""
+    tr = UnicodeTextRenderer()
+    canvas = face_bgr.copy()
+    samples = [
+        "L3: Cảnh báo khẩn cấp",
+        "Đang theo dõi • Chế độ nhận diện: EAR (So sánh +SVM)",
+        "Thời gian nhắm mắt",
+        "Kết quả SVM: Mắt mở",
+    ]
+    # Warm cache once
+    for s in samples:
+        tr.draw_text(canvas, s, 10, 10, size=13, bold=True)
+    times_ms: list[float] = []
+    for i in range(num_iters):
+        t0 = time.perf_counter()
+        tr.draw_text(canvas, samples[i % len(samples)], 10, 10, size=13, bold=True)
+        times_ms.append((time.perf_counter() - t0) * 1000.0)
+    stats = _stats_ms(times_ms)
+    stats["has_truetype_unicode_font"] = tr.has_truetype_unicode_font
+    stats["cache_hits"] = tr.cache_hits
+    stats["cache_misses"] = tr.cache_misses
+    tr.clear_cache()
+    return stats
+
+
+def _measure_audio_control_latency_ms(num_iters: int = 40) -> dict[str, Any]:
+    """Measure non-blocking trigger() and clear() call latency plus backend stop request latency."""
+
+    class _NoopSD:
+        def query_devices(self):
+            return [{"name": "BenchmarkMockAudio"}]
+
+        def play(self, wave, samplerate=44100, blocking=False):
+            return None
+
+        def stop(self):
+            return None
+
+    t_val = [0.0]
+    trig_ms: list[float] = []
+    clear_ms: list[float] = []
+    stop_ms: list[float] = []
+
+    orig_sd = sys.modules.get("sounddevice")
+    sys.modules["sounddevice"] = _NoopSD()  # type: ignore[assignment]
+    try:
+        alerter = AlertSystem(enable_audio=True, config=BaselineConfig(), clock=lambda: t_val[0])
+        try:
+            for i in range(num_iters):
+                t_val[0] = float(i) * 5.0
+                t0 = time.perf_counter()
+                alerter.trigger((i % 3) + 1)
+                trig_ms.append((time.perf_counter() - t0) * 1000.0)
+                alerter.flush_pending_audio(timeout_sec=0.2)
+
+                c0 = time.perf_counter()
+                alerter.clear()
+                clear_ms.append((time.perf_counter() - c0) * 1000.0)
+                stop_ms.append(alerter.last_backend_stop_ms)
+            workers = alerter.workers_created
+            cache_entries = len(alerter._tones)
+        finally:
+            alerter.close()
+    finally:
+        if orig_sd is not None:
+            sys.modules["sounddevice"] = orig_sd
+        else:
+            sys.modules.pop("sounddevice", None)
+
+    return {
+        "evidence_status": "MEASURED (mocked sounddevice backend for call-path latency)",
+        "trigger_call_ms": _stats_ms(trig_ms),
+        "clear_call_ms": _stats_ms(clear_ms),
+        "backend_stop_request_ms": _stats_ms(stop_ms),
+        "workers_created": workers,
+        "cached_waveforms": cache_entries,
+        "actual_audible_stop_latency": "NOT_VERIFIED (requires acoustic microphone/loopback capture on physical speakers)",
+    }
 
 
 def _benchmark_batch_vs_single_parity(face_bgr: np.ndarray, iters: int = 100) -> dict[str, Any]:
@@ -272,6 +360,8 @@ def run_all_benchmarks(
     hud_ear = _measure_offscreen_hud_ms(face_bgr, "ear", False, False)
     hud_svm = _measure_offscreen_hud_ms(face_bgr, "svm", False, False)
     hud_cmp = _measure_offscreen_hud_ms(face_bgr, "ear", True, True)
+    unicode_stats = _measure_unicode_text_ms(face_bgr, num_iters=100)
+    audio_stats = _measure_audio_control_latency_ms(num_iters=40)
 
     batch_parity = _benchmark_batch_vs_single_parity(face_bgr, iters=100)
 
@@ -312,8 +402,11 @@ def run_all_benchmarks(
             "physical_cores": psutil.cpu_count(logical=False),
             "logical_cores": psutil.cpu_count(logical=True),
             "python": platform.python_version(),
-            "peak_rss_mb_end": _rss_mb(),
+            "rss_mb_end": _rss_mb(),
+            "peak_rss_mb_os_peak_wset": _peak_rss_mb(),
         },
+        "unicode_text_rendering": unicode_stats,
+        "audio_control_latency": audio_stats,
         "batch_two_eye_parity_and_speed": batch_parity,
         "video_public_face_benchmark": {
             "source_description": "Temporary 512x512 AVI generated from public-domain skimage.data.astronaut() (real face detected every frame)",

@@ -1,12 +1,46 @@
 {
-  "benchmarked_utc": "2026-12-14T16:49:02Z",
+  "benchmarked_utc": "2026-12-14T17:33:59Z",
   "environment": {
     "os": "Windows-11-10.0.26300-SP0",
     "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
     "physical_cores": 6,
     "logical_cores": 12,
     "python": "3.12.8",
-    "peak_rss_mb_end": 216.89
+    "rss_mb_end": 223.74,
+    "peak_rss_mb_os_peak_wset": 354.19
+  },
+  "unicode_text_rendering": {
+    "count": 100,
+    "mean_ms": 0.1743,
+    "median_ms": 0.1311,
+    "p95_ms": 0.2948,
+    "has_truetype_unicode_font": true,
+    "cache_hits": 100,
+    "cache_misses": 4
+  },
+  "audio_control_latency": {
+    "evidence_status": "MEASURED (mocked sounddevice backend for call-path latency)",
+    "trigger_call_ms": {
+      "count": 40,
+      "mean_ms": 0.005,
+      "median_ms": 0.0041,
+      "p95_ms": 0.008
+    },
+    "clear_call_ms": {
+      "count": 40,
+      "mean_ms": 0.0139,
+      "median_ms": 0.0114,
+      "p95_ms": 0.026
+    },
+    "backend_stop_request_ms": {
+      "count": 40,
+      "mean_ms": 0.0004,
+      "median_ms": 0.0004,
+      "p95_ms": 0.0005
+    },
+    "workers_created": 1,
+    "cached_waveforms": 3,
+    "actual_audible_stop_latency": "NOT_VERIFIED (requires acoustic microphone/loopback capture on physical speakers)"
   },
   "batch_two_eye_parity_and_speed": {
     "parity_exact": true,
@@ -21,27 +55,27 @@
     },
     "batched_two_eye_svm_only": {
       "count": 100,
-      "mean_ms": 0.906,
-      "median_ms": 0.905,
-      "p95_ms": 1.2431
+      "mean_ms": 0.5438,
+      "median_ms": 0.4783,
+      "p95_ms": 0.8713
     },
     "sequential_two_eye_svm_only": {
       "count": 100,
-      "mean_ms": 1.6526,
-      "median_ms": 1.6132,
-      "p95_ms": 2.2771
+      "mean_ms": 1.0365,
+      "median_ms": 0.9156,
+      "p95_ms": 1.6571
     },
     "batched_two_eye_total_infer": {
       "count": 100,
-      "mean_ms": 3.6483,
-      "median_ms": 3.5088,
-      "p95_ms": 4.8846
+      "mean_ms": 2.1395,
+      "median_ms": 1.9952,
+      "p95_ms": 2.9837
     },
     "sequential_two_eye_total_infer": {
       "count": 100,
-      "mean_ms": 4.4317,
-      "median_ms": 4.2668,
-      "p95_ms": 5.9142
+      "mean_ms": 2.6218,
+      "median_ms": 2.5199,
+      "p95_ms": 3.5581
     }
   },
   "video_public_face_benchmark": {
@@ -55,23 +89,23 @@
         "svm_model_loaded": false,
         "svm_frames_classified": 0,
         "svm_unknown_frames": 0,
-        "wall_elapsed_sec": 1.229,
-        "effective_fps_headless": 48.82,
-        "reported_avg_fps": 53.09,
-        "rss_before_mb": 190.86,
-        "rss_after_mb": 189.02,
+        "wall_elapsed_sec": 0.991,
+        "effective_fps_headless": 60.52,
+        "reported_avg_fps": 75.44,
+        "rss_before_mb": 193.01,
+        "rss_after_mb": 192.38,
         "stages": {
           "capture": {
             "count": 57,
-            "mean_ms": 1.7062,
-            "median_ms": 1.7667,
-            "p95_ms": 2.1227
+            "mean_ms": 1.3988,
+            "median_ms": 1.3346,
+            "p95_ms": 1.7665
           },
           "mediapipe": {
             "count": 57,
-            "mean_ms": 14.3367,
-            "median_ms": 13.9344,
-            "p95_ms": 17.2974
+            "mean_ms": 10.4937,
+            "median_ms": 10.3584,
+            "p95_ms": 11.6695
           },
           "roi_extract": {
             "count": 0,
@@ -99,21 +133,21 @@
           },
           "temporal": {
             "count": 57,
-            "mean_ms": 0.0612,
-            "median_ms": 0.0615,
-            "p95_ms": 0.0815
+            "mean_ms": 0.0618,
+            "median_ms": 0.0538,
+            "p95_ms": 0.0788
           },
           "hud_offscreen_measured_separately": {
             "count": 50,
-            "mean_ms": 2.2361,
-            "median_ms": 2.2012,
-            "p95_ms": 2.7913
+            "mean_ms": 3.4456,
+            "median_ms": 2.9837,
+            "p95_ms": 4.1457
           },
           "end_to_end_headless": {
             "count": 57,
-            "mean_ms": 17.8232,
-            "median_ms": 17.1613,
-            "p95_ms": 21.449
+            "mean_ms": 13.2556,
+            "median_ms": 13.235,
+            "p95_ms": 14.5761
           }
         }
       },
@@ -125,65 +159,65 @@
         "svm_model_loaded": true,
         "svm_frames_classified": 60,
         "svm_unknown_frames": 0,
-        "wall_elapsed_sec": 1.596,
-        "effective_fps_headless": 37.6,
-        "reported_avg_fps": 41.89,
-        "rss_before_mb": 189.02,
-        "rss_after_mb": 189.4,
+        "wall_elapsed_sec": 1.127,
+        "effective_fps_headless": 53.22,
+        "reported_avg_fps": 57.93,
+        "rss_before_mb": 192.38,
+        "rss_after_mb": 192.01,
         "stages": {
           "capture": {
             "count": 57,
-            "mean_ms": 1.8712,
-            "median_ms": 1.9659,
-            "p95_ms": 2.2933
+            "mean_ms": 1.3896,
+            "median_ms": 1.3353,
+            "p95_ms": 1.6855
           },
           "mediapipe": {
             "count": 57,
-            "mean_ms": 15.3919,
-            "median_ms": 15.2585,
-            "p95_ms": 17.6972
+            "mean_ms": 10.8955,
+            "median_ms": 10.5614,
+            "p95_ms": 13.3719
           },
           "roi_extract": {
             "count": 57,
-            "mean_ms": 0.711,
-            "median_ms": 0.7185,
-            "p95_ms": 0.9554
+            "mean_ms": 0.4808,
+            "median_ms": 0.4208,
+            "p95_ms": 0.7463
           },
           "eye_preprocess": {
             "count": 57,
-            "mean_ms": 0.1669,
-            "median_ms": 0.1606,
-            "p95_ms": 0.2231
+            "mean_ms": 0.1141,
+            "median_ms": 0.1066,
+            "p95_ms": 0.1501
           },
           "hog_extract": {
             "count": 57,
-            "mean_ms": 2.4353,
-            "median_ms": 2.4472,
-            "p95_ms": 3.4029
+            "mean_ms": 1.6258,
+            "median_ms": 1.4435,
+            "p95_ms": 2.3558
           },
           "svm_predict": {
             "count": 57,
-            "mean_ms": 1.0035,
-            "median_ms": 1.0649,
-            "p95_ms": 1.2378
+            "mean_ms": 0.7249,
+            "median_ms": 0.6703,
+            "p95_ms": 0.9656
           },
           "temporal": {
             "count": 57,
-            "mean_ms": 0.0624,
-            "median_ms": 0.0605,
-            "p95_ms": 0.0787
+            "mean_ms": 0.0502,
+            "median_ms": 0.0455,
+            "p95_ms": 0.0646
           },
           "hud_offscreen_measured_separately": {
             "count": 50,
-            "mean_ms": 2.4283,
-            "median_ms": 2.4821,
-            "p95_ms": 2.7966
+            "mean_ms": 3.3965,
+            "median_ms": 3.2179,
+            "p95_ms": 4.1015
           },
           "end_to_end_headless": {
             "count": 57,
-            "mean_ms": 23.7011,
-            "median_ms": 23.7869,
-            "p95_ms": 26.3784
+            "mean_ms": 16.6986,
+            "median_ms": 16.1172,
+            "p95_ms": 20.057
           }
         }
       },
@@ -195,98 +229,98 @@
         "svm_model_loaded": true,
         "svm_frames_classified": 60,
         "svm_unknown_frames": 0,
-        "wall_elapsed_sec": 1.54,
-        "effective_fps_headless": 38.96,
-        "reported_avg_fps": 41.87,
-        "rss_before_mb": 189.4,
-        "rss_after_mb": 190.14,
+        "wall_elapsed_sec": 1.23,
+        "effective_fps_headless": 48.78,
+        "reported_avg_fps": 55.93,
+        "rss_before_mb": 192.01,
+        "rss_after_mb": 192.37,
         "stages": {
           "capture": {
             "count": 57,
-            "mean_ms": 1.9693,
-            "median_ms": 2.0449,
-            "p95_ms": 2.362
+            "mean_ms": 1.5581,
+            "median_ms": 1.4648,
+            "p95_ms": 2.0914
           },
           "mediapipe": {
             "count": 57,
-            "mean_ms": 15.217,
-            "median_ms": 14.9399,
-            "p95_ms": 19.43
+            "mean_ms": 11.3895,
+            "median_ms": 11.2487,
+            "p95_ms": 13.2841
           },
           "roi_extract": {
             "count": 57,
-            "mean_ms": 0.6463,
-            "median_ms": 0.6005,
-            "p95_ms": 0.8876
+            "mean_ms": 0.5236,
+            "median_ms": 0.4513,
+            "p95_ms": 0.8814
           },
           "eye_preprocess": {
             "count": 57,
-            "mean_ms": 0.1575,
-            "median_ms": 0.1633,
-            "p95_ms": 0.2198
+            "mean_ms": 0.1345,
+            "median_ms": 0.1086,
+            "p95_ms": 0.2345
           },
           "hog_extract": {
             "count": 57,
-            "mean_ms": 2.311,
-            "median_ms": 2.1795,
-            "p95_ms": 3.2729
+            "mean_ms": 1.708,
+            "median_ms": 1.5246,
+            "p95_ms": 2.6036
           },
           "svm_predict": {
             "count": 57,
-            "mean_ms": 0.9985,
-            "median_ms": 0.9882,
-            "p95_ms": 1.2235
+            "mean_ms": 0.7921,
+            "median_ms": 0.7027,
+            "p95_ms": 1.1192
           },
           "temporal": {
             "count": 57,
-            "mean_ms": 0.0673,
-            "median_ms": 0.069,
-            "p95_ms": 0.0957
+            "mean_ms": 0.0624,
+            "median_ms": 0.0521,
+            "p95_ms": 0.1066
           },
           "hud_offscreen_measured_separately": {
             "count": 50,
-            "mean_ms": 3.4668,
-            "median_ms": 3.4035,
-            "p95_ms": 4.2149
+            "mean_ms": 4.9605,
+            "median_ms": 4.6334,
+            "p95_ms": 6.4084
           },
           "end_to_end_headless": {
             "count": 57,
-            "mean_ms": 23.4447,
-            "median_ms": 23.3548,
-            "p95_ms": 27.1059
+            "mean_ms": 17.6462,
+            "median_ms": 17.1982,
+            "p95_ms": 20.6793
           }
         }
       }
     }
   },
   "headless_live_webcam_benchmark": {
-    "status": "WEBCAM_NO_FACE_DETECTED",
-    "classification_note": "Live webcam opened cleanly, but 0 faces were detected during automated headless run; MUST NOT be reported as a real-face webcam benchmark.",
+    "status": "WEBCAM_WITH_FACE",
+    "classification_note": "Face detected on live webcam.",
     "ear_baseline": {
       "mode": "ear",
       "compare_mode": false,
-      "frames_processed": 15,
-      "faces_detected": 0,
+      "frames_processed": 20,
+      "faces_detected": 20,
       "svm_model_loaded": false,
       "svm_frames_classified": 0,
       "svm_unknown_frames": 0,
-      "wall_elapsed_sec": 21.66,
-      "effective_fps_headless": 0.69,
-      "reported_avg_fps": 35.59,
-      "rss_before_mb": 190.14,
-      "rss_after_mb": 270.31,
+      "wall_elapsed_sec": 17.284,
+      "effective_fps_headless": 1.16,
+      "reported_avg_fps": 31.97,
+      "rss_before_mb": 192.38,
+      "rss_after_mb": 262.23,
       "stages": {
         "capture": {
-          "count": 12,
-          "mean_ms": 25.3207,
-          "median_ms": 25.3149,
-          "p95_ms": 36.681
+          "count": 17,
+          "mean_ms": 20.2253,
+          "median_ms": 19.6241,
+          "p95_ms": 27.8222
         },
         "mediapipe": {
-          "count": 12,
-          "mean_ms": 3.8035,
-          "median_ms": 3.8182,
-          "p95_ms": 4.5144
+          "count": 17,
+          "mean_ms": 9.9549,
+          "median_ms": 9.683,
+          "p95_ms": 11.5151
         },
         "roi_extract": {
           "count": 0,
@@ -313,162 +347,162 @@
           "p95_ms": null
         },
         "temporal": {
-          "count": 12,
-          "mean_ms": 0.055,
-          "median_ms": 0.0563,
-          "p95_ms": 0.0646
+          "count": 17,
+          "mean_ms": 0.0606,
+          "median_ms": 0.0507,
+          "p95_ms": 0.1123
         },
         "hud_offscreen_measured_separately": {
           "count": 50,
-          "mean_ms": 2.2361,
-          "median_ms": 2.2012,
-          "p95_ms": 2.7913
+          "mean_ms": 3.4456,
+          "median_ms": 2.9837,
+          "p95_ms": 4.1457
         },
         "end_to_end_headless": {
-          "count": 12,
-          "mean_ms": 30.7127,
-          "median_ms": 30.7013,
-          "p95_ms": 41.2789
+          "count": 17,
+          "mean_ms": 31.6163,
+          "median_ms": 30.9424,
+          "p95_ms": 39.0157
         }
       }
     },
     "svm_mode": {
       "mode": "svm",
       "compare_mode": false,
-      "frames_processed": 15,
-      "faces_detected": 0,
+      "frames_processed": 20,
+      "faces_detected": 20,
       "svm_model_loaded": true,
-      "svm_frames_classified": 0,
-      "svm_unknown_frames": 0,
-      "wall_elapsed_sec": 26.73,
-      "effective_fps_headless": 0.56,
-      "reported_avg_fps": 31.2,
-      "rss_before_mb": 269.7,
-      "rss_after_mb": 259.37,
+      "svm_frames_classified": 20,
+      "svm_unknown_frames": 17,
+      "wall_elapsed_sec": 24.177,
+      "effective_fps_headless": 0.83,
+      "reported_avg_fps": 30.48,
+      "rss_before_mb": 261.59,
+      "rss_after_mb": 254.52,
       "stages": {
         "capture": {
-          "count": 12,
-          "mean_ms": 27.7138,
-          "median_ms": 25.0404,
-          "p95_ms": 37.2381
+          "count": 17,
+          "mean_ms": 17.3575,
+          "median_ms": 16.5423,
+          "p95_ms": 22.2757
         },
         "mediapipe": {
-          "count": 12,
-          "mean_ms": 4.0364,
-          "median_ms": 4.0957,
-          "p95_ms": 4.6481
+          "count": 17,
+          "mean_ms": 10.983,
+          "median_ms": 10.7854,
+          "p95_ms": 12.3126
         },
         "roi_extract": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.4669,
+          "median_ms": 0.4274,
+          "p95_ms": 0.6156
         },
         "eye_preprocess": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.1078,
+          "median_ms": 0.1038,
+          "p95_ms": 0.1277
         },
         "hog_extract": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 1.5011,
+          "median_ms": 1.4822,
+          "p95_ms": 1.9729
         },
         "svm_predict": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.6573,
+          "median_ms": 0.6262,
+          "p95_ms": 0.7734
         },
         "temporal": {
-          "count": 12,
-          "mean_ms": 0.0543,
-          "median_ms": 0.0541,
-          "p95_ms": 0.0631
+          "count": 17,
+          "mean_ms": 0.0486,
+          "median_ms": 0.0447,
+          "p95_ms": 0.0601
         },
         "hud_offscreen_measured_separately": {
           "count": 50,
-          "mean_ms": 2.4283,
-          "median_ms": 2.4821,
-          "p95_ms": 2.7966
+          "mean_ms": 3.3965,
+          "median_ms": 3.2179,
+          "p95_ms": 4.1015
         },
         "end_to_end_headless": {
-          "count": 12,
-          "mean_ms": 33.3427,
-          "median_ms": 30.7774,
-          "p95_ms": 42.3475
+          "count": 17,
+          "mean_ms": 32.6848,
+          "median_ms": 32.0549,
+          "p95_ms": 37.9921
         }
       }
     },
     "compare_ear_plus_svm": {
       "mode": "ear",
       "compare_mode": true,
-      "frames_processed": 15,
-      "faces_detected": 0,
+      "frames_processed": 20,
+      "faces_detected": 20,
       "svm_model_loaded": true,
-      "svm_frames_classified": 0,
-      "svm_unknown_frames": 0,
-      "wall_elapsed_sec": 26.331,
-      "effective_fps_headless": 0.57,
-      "reported_avg_fps": 30.03,
-      "rss_before_mb": 258.72,
-      "rss_after_mb": 259.04,
+      "svm_frames_classified": 20,
+      "svm_unknown_frames": 6,
+      "wall_elapsed_sec": 24.09,
+      "effective_fps_headless": 0.83,
+      "reported_avg_fps": 30.11,
+      "rss_before_mb": 254.52,
+      "rss_after_mb": 270.63,
       "stages": {
         "capture": {
-          "count": 12,
-          "mean_ms": 27.6294,
-          "median_ms": 26.3669,
-          "p95_ms": 36.8267
+          "count": 17,
+          "mean_ms": 15.9837,
+          "median_ms": 15.2536,
+          "p95_ms": 23.3232
         },
         "mediapipe": {
-          "count": 12,
-          "mean_ms": 3.771,
-          "median_ms": 3.7964,
-          "p95_ms": 4.2348
+          "count": 17,
+          "mean_ms": 11.7984,
+          "median_ms": 11.0368,
+          "p95_ms": 15.8215
         },
         "roi_extract": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.4316,
+          "median_ms": 0.4025,
+          "p95_ms": 0.5155
         },
         "eye_preprocess": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.1091,
+          "median_ms": 0.1062,
+          "p95_ms": 0.1265
         },
         "hog_extract": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 1.5282,
+          "median_ms": 1.4047,
+          "p95_ms": 2.0073
         },
         "svm_predict": {
-          "count": 0,
-          "mean_ms": null,
-          "median_ms": null,
-          "p95_ms": null
+          "count": 17,
+          "mean_ms": 0.6864,
+          "median_ms": 0.6478,
+          "p95_ms": 0.8323
         },
         "temporal": {
-          "count": 12,
-          "mean_ms": 0.0598,
-          "median_ms": 0.0569,
-          "p95_ms": 0.0879
+          "count": 17,
+          "mean_ms": 0.0491,
+          "median_ms": 0.0447,
+          "p95_ms": 0.0653
         },
         "hud_offscreen_measured_separately": {
           "count": 50,
-          "mean_ms": 3.4668,
-          "median_ms": 3.4035,
-          "p95_ms": 4.2149
+          "mean_ms": 4.9605,
+          "median_ms": 4.6334,
+          "p95_ms": 6.4084
         },
         "end_to_end_headless": {
-          "count": 12,
-          "mean_ms": 33.0937,
-          "median_ms": 31.9079,
-          "p95_ms": 42.206
+          "count": 17,
+          "mean_ms": 32.2154,
+          "median_ms": 31.1211,
+          "p95_ms": 39.6268
         }
       }
     }

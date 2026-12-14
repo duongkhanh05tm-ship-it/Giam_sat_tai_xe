@@ -1,15 +1,22 @@
-"""OpenCV HUD rendering helpers for the baseline monitor.
+"""Vietnamese Unicode OpenCV HUD renderer with desktop UX hierarchy (DMS-ML-03B).
 
 Origin: ADAPTED from A1 (murugavel03/AI-Driver-Drowsiness-Distraction-Monitor,
 commit 0863f68d29bc67cc84259d56567799db9bcac574, monitor.py L68-230, MIT License).
 Copyright (c) 2026 Murugavel J (MIT License) - preserved per THIRD_PARTY_NOTICES.md.
 
-Key fixes & upgrades for DMS-BASE-01:
-- Fixed EAR bar color inversion bug from A1: added higher_is_bad parameter so EAR
-  uses higher_is_bad=False (low EAR = red/bad, high EAR = green/ok).
-- Replaced full-frame img.copy() in draw_filled_rect with ROI-only blending.
-- Displays decoupled states per R01/R02 (tracking_status, eye_state, drowsiness_state,
-  head_state) without claiming "microsleep" or "asleep".
+Upgrades for DMS-ML-03B (applying UI/UX Pro Max desktop principles & Clean Code):
+- Full Vietnamese localization via canonical src.localization (presentation layer only).
+- Crisp Vietnamese diacritic rendering via src.unicode_text (Pillow + bounded LRU cache;
+  NEVER passes Unicode strings to cv2.putText).
+- Tabular monospace font for live numbers (FPS, EAR, MAR, SVM margins, timers) to prevent jitter.
+- Semantic high-contrast dark palette (WCAG >= 4.5:1):
+    * L0 Bình thường: Green (#16A34A / #22C55E)
+    * L1 Nhắc nhở: Yellow (#FACC15) + dark text (#0F172A)
+    * L2 Cảnh báo nguy hiểm: Orange (#F97316) + dark text (#0F172A)
+    * L3 Cảnh báo khẩn cấp: Red (#DC2626) + white text (#FFFFFF)
+    * Tracking loss / Unknown / Uncalibrated: Slate/Amber with explicit text badge (color-not-only).
+- Clear information hierarchy: Alert/Tracking > Eye State & Mode > Closure Duration > Technical metrics > Debug ROI.
+- Preserves fit_frame_to_window(), resize/maximize/fullscreen, and backward-compatible draw_hud() API.
 """
 
 from __future__ import annotations
@@ -19,18 +26,42 @@ import numpy as np
 
 from src.calibration import CalibrationProgressInfo
 from src.eye_roi import DualEyeROIResult
+from src.localization import (
+    ALERT_BANNER_DETAIL_VI,
+    UI_LABELS_VI,
+    localize_calibration_phase,
+    localize_calibration_status,
+    localize_eye_state,
+    localize_head_state,
+    localize_mode,
+    localize_roi_quality,
+    localize_tracking_status,
+    resolve_primary_status_vi,
+)
 from src.svm_eye_classifier import DualEyeSVMOutput
 from src.temporal_detector import DriverStateSnapshot
+from src.unicode_text import UnicodeTextRenderer, get_default_text_renderer
 
 
-FONT = cv2.FONT_HERSHEY_SIMPLEX
-FONT_BOLD = cv2.FONT_HERSHEY_DUPLEX
+# Semantic dark monitoring palette (BGR tuples, inspired by ui-ux-pro-max dark dashboard tokens)
+SURFACE_BG = (42, 23, 15)        # #0F172A (Slate 900)
+SURFACE_CARD = (59, 41, 30)      # #1E293B (Slate 800)
+BORDER_SUBTLE = (105, 85, 71)    # #475569 (Slate 600)
+TEXT_PRIMARY = (252, 250, 248)   # #F8FAFC (Slate 50, ~17:1 on #0F172A)
+TEXT_SECONDARY = (225, 213, 203) # #CBD5E1 (Slate 300, ~11:1 on #0F172A)
+TEXT_DARK = (42, 23, 15)         # #0F172A (for bright yellow/orange/green badges)
 
-COLOR_OK = (0, 200, 80)
-COLOR_WARN = (0, 180, 255)
-COLOR_DANGER = (0, 40, 235)
-COLOR_MUTED = (130, 130, 130)
-COLOR_WHITE = (245, 245, 245)
+COLOR_OK = (74, 163, 22)         # #16A34A (Green 600)
+COLOR_OK_BRIGHT = (94, 197, 34)  # #22C55E (Green 500)
+COLOR_L1_YELLOW = (21, 204, 250) # #FACC15 (Yellow 400 -> dark text ~13.6:1)
+COLOR_L2_ORANGE = (22, 115, 249) # #F97316 (Orange 500 -> dark text ~7.4:1)
+COLOR_L3_RED = (38, 38, 220)     # #DC2626 (Red 600 -> white text ~4.8:1 on badge/banner)
+COLOR_DANGER_TEXT = (113, 113, 248) # #F87171 (Red 400 -> ~7.6:1 foreground text on #0F172A)
+COLOR_WARN = COLOR_L1_YELLOW     # Backward-compatible export
+COLOR_DANGER = COLOR_L3_RED      # Backward-compatible export
+COLOR_MUTED = (139, 116, 100)    # #64748B (Slate 500)
+COLOR_INFO_AMBER = (11, 158, 245) # #F59E0B (Amber 500)
+COLOR_WHITE = (255, 255, 255)
 
 
 def fit_frame_to_window(
@@ -69,7 +100,7 @@ def draw_filled_rect(
     x2: int,
     y2: int,
     color: tuple[int, int, int],
-    alpha: float = 0.6,
+    alpha: float = 0.72,
 ) -> None:
     """Draw a semi-transparent filled rectangle using ROI-only blending (no full copy)."""
     h, w = img.shape[:2]
@@ -98,6 +129,31 @@ def resolve_metric_bar_color(
     return color_bad if is_bad else color_ok
 
 
+def _eye_state_color(state: str) -> tuple[int, int, int]:
+    if state == "CLOSED":
+        return COLOR_DANGER_TEXT
+    if state == "OPEN":
+        return COLOR_OK_BRIGHT
+    return COLOR_INFO_AMBER
+
+
+def _severity_badge_style(severity_key: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    """Return (bg_bgr, fg_bgr) meeting high contrast (>= 4.5:1) for semantic alert badges."""
+    if severity_key == "L3":
+        return COLOR_L3_RED, COLOR_WHITE
+    if severity_key == "L2":
+        return COLOR_L2_ORANGE, TEXT_DARK
+    if severity_key == "L1":
+        return COLOR_L1_YELLOW, TEXT_DARK
+    if severity_key == "RECOVERING":
+        return COLOR_OK, COLOR_WHITE
+    if severity_key == "CAMERA_BLACK":
+        return COLOR_INFO_AMBER, TEXT_DARK
+    if severity_key == "TRACKING_LOST":
+        return SURFACE_CARD, COLOR_L1_YELLOW
+    return COLOR_OK, COLOR_WHITE
+
+
 def draw_metric_bar(
     img: np.ndarray,
     x: int,
@@ -108,26 +164,28 @@ def draw_metric_bar(
     vmax: float,
     threshold: float,
     higher_is_bad: bool = True,
-    bar_w: int = 165,
-    bar_h: int = 14,
+    bar_w: int = 188,
+    bar_h: int = 10,
+    renderer: UnicodeTextRenderer | None = None,
 ) -> None:
-    """Draw a labeled progress bar with threshold marker."""
-    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), (45, 45, 45), -1)
+    """Draw a compact labeled progress bar with threshold marker and tabular numeric value."""
+    tr = renderer if renderer is not None else get_default_text_renderer()
+    val_txt = f"{value:5.3f}" if value is not None else "  N/A"
+    tr.draw_text(img, label, x, y - 16, TEXT_SECONDARY, size=11, bold=False, mono=False)
+    tr.draw_text(img, val_txt, x + bar_w - 42, y - 16, TEXT_PRIMARY, size=11, bold=True, mono=True)
 
+    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), (48, 38, 30), -1)
     if value is not None:
         pct = float(np.clip((value - vmin) / (vmax - vmin + 1e-6), 0.0, 1.0))
         color = resolve_metric_bar_color(value, threshold, higher_is_bad=higher_is_bad)
         fill_w = int(bar_w * pct)
-        cv2.rectangle(img, (x, y), (x + fill_w, y + bar_h), color, -1)
-        val_txt = f"{label}: {value:.3f}"
-    else:
-        val_txt = f"{label}: N/A"
+        if fill_w > 0:
+            cv2.rectangle(img, (x, y), (x + fill_w, y + bar_h), color, -1)
 
     tpct = float(np.clip((threshold - vmin) / (vmax - vmin + 1e-6), 0.0, 1.0))
     tx = x + int(bar_w * tpct)
-    cv2.line(img, (tx, y - 2), (tx, y + bar_h + 2), (0, 235, 255), 2)
-    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), (160, 160, 160), 1)
-    cv2.putText(img, val_txt, (x, y - 4), FONT, 0.42, (230, 230, 230), 1)
+    cv2.line(img, (tx, y - 2), (tx, y + bar_h + 2), COLOR_L1_YELLOW, 2)
+    cv2.rectangle(img, (x, y), (x + bar_w, y + bar_h), BORDER_SUBTLE, 1)
 
 
 def draw_eye_contours(
@@ -137,65 +195,62 @@ def draw_eye_contours(
     eye_state: str,
 ) -> None:
     """Draw eye landmark contours with state-appropriate color."""
-    color = COLOR_DANGER if eye_state == "CLOSED" else COLOR_OK
+    color = COLOR_L3_RED if eye_state == "CLOSED" else COLOR_OK_BRIGHT
     if left_contour is not None:
         cv2.polylines(img, [left_contour], True, color, 1, cv2.LINE_AA)
     if right_contour is not None:
         cv2.polylines(img, [right_contour], True, color, 1, cv2.LINE_AA)
 
 
-def _eye_state_color(state: str) -> tuple[int, int, int]:
-    if state == "CLOSED":
-        return COLOR_DANGER
-    if state == "OPEN":
-        return COLOR_OK
-    return COLOR_MUTED
-
-
 def draw_debug_roi_inset(
     img: np.ndarray,
     dual_roi: DualEyeROIResult | None,
     svm_output: DualEyeSVMOutput | None = None,
-    thumb_size: int = 76,
+    thumb_size: int = 78,
+    renderer: UnicodeTextRenderer | None = None,
 ) -> None:
     """Render optional anatomical L/R eye ROI diagnostic thumbnails in top-right (never saves files)."""
     if dual_roi is None:
         return
+    tr = renderer if renderer is not None else get_default_text_renderer()
     h, w = img.shape[:2]
     pad = 8
     box_w = thumb_size * 2 + pad * 3
-    box_h = thumb_size + 36
-    x0 = max(205, w - box_w - 8)
+    box_h = thumb_size + 42
+    x0 = max(224, w - box_w - 8)
     y0 = 60
-    if x0 + box_w > w or y0 + box_h > h - 50:
+    if x0 + box_w > w or y0 + box_h > h - 46:
         return
 
-    draw_filled_rect(img, x0, y0, x0 + box_w, y0 + box_h, (18, 18, 18), alpha=0.80)
-    cv2.putText(img, "DEBUG EYE ROIs (Anat.)", (x0 + 6, y0 + 13), FONT, 0.36, (210, 210, 210), 1)
+    draw_filled_rect(img, x0, y0, x0 + box_w, y0 + box_h, SURFACE_BG, alpha=0.84)
+    cv2.rectangle(img, (x0, y0), (x0 + box_w, y0 + box_h), BORDER_SUBTLE, 1)
+    tr.draw_text(img, UI_LABELS_VI["debug_eye_rois"], x0 + 8, y0 + 4, TEXT_SECONDARY, size=11, bold=True)
 
     items = [
-        ("L", dual_roi.left, svm_output.left if svm_output is not None else None, x0 + pad),
-        ("R", dual_roi.right, svm_output.right if svm_output is not None else None, x0 + pad * 2 + thumb_size),
+        ("Trái", dual_roi.left, svm_output.left if svm_output is not None else None, x0 + pad),
+        ("Phải", dual_roi.right, svm_output.right if svm_output is not None else None, x0 + pad * 2 + thumb_size),
     ]
     for tag, roi_res, svm_eye, tx in items:
-        ty = y0 + 18
+        ty = y0 + 22
         if roi_res.roi_bgr is not None and roi_res.roi_bgr.size > 0:
             thumb = cv2.resize(roi_res.roi_bgr, (thumb_size, thumb_size), interpolation=cv2.INTER_AREA)
             img[ty : ty + thumb_size, tx : tx + thumb_size] = thumb
         else:
-            cv2.rectangle(img, (tx, ty), (tx + thumb_size, ty + thumb_size), (35, 35, 35), -1)
-            cv2.putText(img, "INVALID", (tx + 8, ty + thumb_size // 2), FONT, 0.38, COLOR_WARN, 1)
+            cv2.rectangle(img, (tx, ty), (tx + thumb_size, ty + thumb_size), SURFACE_CARD, -1)
+            tr.draw_text(img, "Lỗi ROI", tx + 10, ty + thumb_size // 2 - 7, COLOR_INFO_AMBER, size=11, bold=True)
 
-        border_col = COLOR_OK if roi_res.roi_valid else COLOR_WARN
+        border_col = COLOR_OK_BRIGHT if roi_res.roi_valid else COLOR_INFO_AMBER
         if svm_eye is not None and svm_eye.roi_valid:
             border_col = _eye_state_color(svm_eye.label)
         cv2.rectangle(img, (tx, ty), (tx + thumb_size, ty + thumb_size), border_col, 1)
 
         if svm_eye is not None and svm_eye.decision_margin is not None:
-            caption = f"{tag}:{svm_eye.label[0]} ({svm_eye.decision_margin:+.2f})"
+            st_short = "Mở" if svm_eye.label == "OPEN" else ("Nhắm" if svm_eye.label == "CLOSED" else "?")
+            prefix = "T" if tag == "Trái" else "P"
+            caption = f"{prefix}:{st_short} {svm_eye.decision_margin:+.2f}"
         else:
-            caption = f"{tag}:{roi_res.reason_code[:9]}"
-        cv2.putText(img, caption, (tx, ty + thumb_size + 12), FONT, 0.34, COLOR_WHITE, 1)
+            caption = f"{tag}: {localize_roi_quality(roi_res.quality_status)}"
+        tr.draw_text(img, caption, tx, ty + thumb_size + 3, TEXT_PRIMARY, size=10, mono=True, max_width=thumb_size + 4)
 
 
 def draw_hud(
@@ -211,219 +266,234 @@ def draw_hud(
     debug_roi: bool = False,
     dual_roi: DualEyeROIResult | None = None,
     svm_output: DualEyeSVMOutput | None = None,
+    renderer: UnicodeTextRenderer | None = None,
 ) -> None:
-    """Render decoupled baseline & diagnostic SVM monitoring HUD in place."""
+    """Render Vietnamese desktop-UX diagnostic monitoring HUD in place."""
+    tr = renderer if renderer is not None else get_default_text_renderer()
     h, w = img.shape[:2]
 
-    # Top banner
+    # === 1. TOP HEADER BAR (Priority 1: Alert Status & Tracking, Priority 2: Mode & FPS) ===
     banner_h = 54
-    draw_filled_rect(img, 0, 0, w, banner_h, (20, 20, 20), alpha=0.75)
+    draw_filled_rect(img, 0, 0, w, banner_h, SURFACE_BG, alpha=0.84)
+    cv2.line(img, (0, banner_h), (w, banner_h), BORDER_SUBTLE, 1)
 
-    # Top-left: Mode, Tracking status, FPS, Blinks, Episodes, Alert level
-    trk_col = (
-        COLOR_OK
-        if snapshot.tracking_status == "TRACKING_OK"
-        else COLOR_WARN
-        if snapshot.tracking_status == "CAMERA_BLACK_FRAME"
-        else COLOR_MUTED
+    status_text, sev_key = resolve_primary_status_vi(
+        snapshot.tracking_status, snapshot.alert_level, snapshot.drowsiness_state
     )
-    mode_tag = snapshot.active_mode.upper()
-    if compare_mode:
-        other = "SVM" if snapshot.active_mode == "ear" else "EAR"
-        mode_tag = f"{mode_tag}[+{other}]"
-    cv2.putText(
-        img,
-        f"MODE:{mode_tag} | TRK:{snapshot.tracking_status}",
-        (10, 20),
-        FONT,
-        0.44,
-        trk_col,
-        1,
-    )
-    cv2.putText(
-        img,
-        f"FPS:{fps:.1f} | Blinks:{snapshot.blink_count} | Ep:{snapshot.episode_count} | L{snapshot.alert_level}",
-        (10, 42),
-        FONT,
-        0.44,
-        (200, 200, 200),
-        1,
-    )
+    badge_bg, badge_fg = _severity_badge_style(sev_key)
 
-    # Top-right: Active Eye & Head independent statuses (R01)
+    # Primary semantic status pill (top-left, color + text + level badge)
+    pill_w = min(230, max(165, w // 3))
+    cv2.rectangle(img, (10, 8), (10 + pill_w, 30), badge_bg, -1)
+    cv2.rectangle(img, (10, 8), (10 + pill_w, 30), BORDER_SUBTLE, 1)
+    tr.draw_text(img, status_text, 16, 11, badge_fg, size=13, bold=True, max_width=pill_w - 12)
+
+    # Row 2 left: Tracking status & Detection Mode
+    trk_vi = localize_tracking_status(snapshot.tracking_status)
+    mode_vi = localize_mode(snapshot.active_mode, compare_mode)
+    trk_col = COLOR_OK_BRIGHT if snapshot.tracking_status == "TRACKING_OK" else COLOR_L1_YELLOW
+    tr.draw_text(img, f"{trk_vi}  •  {UI_LABELS_VI['mode']}: {mode_vi}", 10, 34, trk_col, size=11, max_width=max(200, w - 210))
+
+    # Top-right: Eye State + Tabular FPS / Blinks / Episodes
+    eye_vi = localize_eye_state(snapshot.eye_state)
     eye_col = _eye_state_color(snapshot.eye_state)
-    cv2.putText(img, f"EYE({snapshot.active_mode.upper()}): {snapshot.eye_state}", (w - 235, 20), FONT, 0.46, eye_col, 1)
-    head_label = "OFF(EXP)" if snapshot.head_state == "EXPERIMENTAL_DISABLED" else snapshot.head_state
-    head_col = COLOR_WARN if snapshot.head_state == "DISTRACTION_WARNING" else (180, 180, 180)
-    cv2.putText(img, f"HEAD: {head_label}", (w - 235, 42), FONT, 0.44, head_col, 1)
-
-    # Left sidebar
-    sb_w = 202
-    draw_filled_rect(img, 0, banner_h, sb_w, h, (18, 18, 18), alpha=0.65)
-    sb_x = 10
-    y0 = banner_h + 18
-
-    if calibration_status == "FAILED":
-        cal_tag = "CAL:FAIL->DEF"
-        cal_col = COLOR_WARN
-    elif calibration_status == "OK" or calibrated:
-        cal_tag = "CAL:OK"
-        cal_col = COLOR_OK
-    else:
-        cal_tag = "DEFAULT(EXP)"
-        cal_col = (190, 210, 230)
-    cv2.putText(img, f"EAR:{snapshot.ear_eye_state} ({cal_tag})", (sb_x, y0), FONT, 0.39, cal_col, 1)
-    draw_metric_bar(
-        img, sb_x, y0 + 16, "L-EAR", snapshot.ear_left,
-        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
-    )
-    draw_metric_bar(
-        img, sb_x, y0 + 48, "R-EAR", snapshot.ear_right,
-        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
-    )
-    draw_metric_bar(
-        img, sb_x, y0 + 80, "AVG-EAR", snapshot.ear_avg,
-        0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
-    )
-    draw_metric_bar(
-        img, sb_x, y0 + 114, "MAR", snapshot.mar,
-        0.0, 1.20, mar_threshold, higher_is_bad=True,
-    )
-
-    cur_y = y0 + 148
-    cv2.putText(
+    right_x = max(250, w - 215)
+    tr.draw_text(img, f"{UI_LABELS_VI['eye_state']}: {eye_vi}", right_x, 9, eye_col, size=13, bold=True, max_width=w - right_x - 8)
+    tr.draw_text(
         img,
-        f"Closed(obs): {snapshot.observed_closed_sec:.2f}s",
-        (sb_x, cur_y), FONT, 0.40, (220, 220, 220), 1,
+        f"FPS {fps:4.1f} | Chớp {snapshot.blink_count:3d} | SK {snapshot.episode_count:2d}",
+        right_x,
+        33,
+        TEXT_SECONDARY,
+        size=11,
+        mono=True,
+        max_width=w - right_x - 8,
+    )
+
+    # === 2. LEFT DIAGNOSTIC SIDEBAR (Structured groups, unobtrusive width <= 214px) ===
+    footer_h = 42 if (
+        snapshot.alert_level >= 1
+        or snapshot.drowsiness_state == "RECOVERING"
+        or snapshot.tracking_status != "TRACKING_OK"
+        or snapshot.head_state == "DISTRACTION_WARNING"
+    ) else 26
+    sb_w = min(214, max(185, int(w * 0.33)))
+    draw_filled_rect(img, 0, banner_h, sb_w, h - footer_h, SURFACE_BG, alpha=0.76)
+    cv2.line(img, (sb_w, banner_h), (sb_w, h - footer_h), BORDER_SUBTLE, 1)
+
+    sb_x = 12
+    bar_w = sb_w - 24
+    cur_y = banner_h + 10
+
+    # Group A: Temporal Closure & Evidence (Priority 6 — Tabular Monospace)
+    tr.draw_text(img, UI_LABELS_VI["closed_obs"], sb_x, cur_y, TEXT_SECONDARY, size=11)
+    tr.draw_text(
+        img,
+        f"{snapshot.observed_closed_sec:5.2f}s",
+        sb_x + bar_w - 48,
+        cur_y,
+        COLOR_L3_RED if snapshot.observed_closed_sec >= 1.2 else TEXT_PRIMARY,
+        size=12,
+        bold=True,
+        mono=True,
     )
     cur_y += 18
-    cv2.putText(
+    tr.draw_text(img, UI_LABELS_VI["evidence"], sb_x, cur_y, TEXT_SECONDARY, size=11)
+    tr.draw_text(
         img,
-        f"Evidence:    {snapshot.closure_evidence_sec:.2f}s",
-        (sb_x, cur_y), FONT, 0.40, (220, 220, 220), 1,
+        f"{snapshot.closure_evidence_sec:5.2f}s",
+        sb_x + bar_w - 48,
+        cur_y,
+        COLOR_L2_ORANGE if snapshot.closure_evidence_sec >= 1.2 else TEXT_PRIMARY,
+        size=12,
+        bold=True,
+        mono=True,
     )
+    cur_y += 20
+    cv2.line(img, (sb_x, cur_y), (sb_x + bar_w, cur_y), BORDER_SUBTLE, 1)
+    cur_y += 8
 
-    # Diagnostic SVM block (shown when SVM mode or comparison mode is active; raw margins, NEVER %)
+    # Group B: EAR & MAR Technical Metrics
+    cal_vi = localize_calibration_status(calibration_status, calibrated)
+    cal_col = COLOR_OK_BRIGHT if (calibration_status == "OK" or calibrated) else (
+        COLOR_L1_YELLOW if calibration_status == "FAILED" else TEXT_SECONDARY
+    )
+    tr.draw_text(img, f"EAR: {localize_eye_state(snapshot.ear_eye_state)}", sb_x, cur_y, TEXT_PRIMARY, size=12, bold=True)
+    cur_y += 16
+    tr.draw_text(img, cal_vi, sb_x, cur_y, cal_col, size=10, max_width=bar_w)
+    cur_y += 28
+
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_left"], snapshot.ear_left, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
+    cur_y += 28
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_right"], snapshot.ear_right, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
+    cur_y += 28
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_avg"], snapshot.ear_avg, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
+    cur_y += 28
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["mar"], snapshot.mar, 0.0, 1.20, mar_threshold, True, bar_w, 9, tr)
+    cur_y += 18
+
+    # Group C: SVM Diagnostic Block (raw signed margin, NEVER % confidence)
     show_svm = (snapshot.active_mode == "svm") or compare_mode or bool(snapshot.svm_agg_label)
-    if show_svm:
-        cur_y += 22
-        agg_lbl = snapshot.svm_agg_label or "UNKNOWN"
-        cv2.putText(
+    if show_svm and (cur_y + 74) < (h - footer_h):
+        cv2.line(img, (sb_x, cur_y), (sb_x + bar_w, cur_y), BORDER_SUBTLE, 1)
+        cur_y += 7
+        agg_raw = snapshot.svm_agg_label or "UNKNOWN"
+        tr.draw_text(
             img,
-            f"SVM-AGG: {agg_lbl}",
-            (sb_x, cur_y),
-            FONT,
-            0.42,
-            _eye_state_color(agg_lbl),
-            1,
+            f"{UI_LABELS_VI['svm_agg']}: {localize_eye_state(agg_raw)}",
+            sb_x,
+            cur_y,
+            _eye_state_color(agg_raw),
+            size=12,
+            bold=True,
+            max_width=bar_w,
         )
-        cur_y += 17
-        lm_str = f"{snapshot.svm_left_margin:+.2f}" if snapshot.svm_left_margin is not None else "N/A"
-        rm_str = f"{snapshot.svm_right_margin:+.2f}" if snapshot.svm_right_margin is not None else "N/A"
-        sl_lbl = snapshot.svm_left_label or "UNK"
-        sr_lbl = snapshot.svm_right_label or "UNK"
-        cv2.putText(img, f"SVM-L:{sl_lbl[:4]} m={lm_str}", (sb_x, cur_y), FONT, 0.38, (215, 215, 215), 1)
+        cur_y += 18
+        lm_str = f"{snapshot.svm_left_margin:+5.2f}" if snapshot.svm_left_margin is not None else "  N/A"
+        rm_str = f"{snapshot.svm_right_margin:+5.2f}" if snapshot.svm_right_margin is not None else "  N/A"
+        sl_vi = "Mở" if snapshot.svm_left_label == "OPEN" else ("Nhắm" if snapshot.svm_left_label == "CLOSED" else "?")
+        sr_vi = "Mở" if snapshot.svm_right_label == "OPEN" else ("Nhắm" if snapshot.svm_right_label == "CLOSED" else "?")
+        tr.draw_text(img, f"{UI_LABELS_VI['svm_left']}: {sl_vi}", sb_x, cur_y, TEXT_SECONDARY, size=11)
+        tr.draw_text(img, f"m={lm_str}", sb_x + bar_w - 60, cur_y, TEXT_PRIMARY, size=11, mono=True)
         cur_y += 16
-        cv2.putText(img, f"SVM-R:{sr_lbl[:4]} m={rm_str}", (sb_x, cur_y), FONT, 0.38, (215, 215, 215), 1)
+        tr.draw_text(img, f"{UI_LABELS_VI['svm_right']}: {sr_vi}", sb_x, cur_y, TEXT_SECONDARY, size=11)
+        tr.draw_text(img, f"m={rm_str}", sb_x + bar_w - 60, cur_y, TEXT_PRIMARY, size=11, mono=True)
         cur_y += 16
-        ql = snapshot.roi_quality_left or snapshot.roi_reason_left or "-"
-        qr = snapshot.roi_quality_right or snapshot.roi_reason_right or "-"
-        cv2.putText(img, f"ROI-Q: {ql[:8]}/{qr[:8]}", (sb_x, cur_y), FONT, 0.36, (185, 200, 210), 1)
+        ql = localize_roi_quality(snapshot.roi_quality_left)
+        qr = localize_roi_quality(snapshot.roi_quality_right)
+        tr.draw_text(img, f"{UI_LABELS_VI['roi_quality']}: {ql}/{qr}", sb_x, cur_y, TEXT_SECONDARY, size=10, max_width=bar_w)
+        cur_y += 16
 
-    if snapshot.rel_pitch_deg is not None and snapshot.rel_yaw_deg is not None:
-        cur_y += 20
-        if cur_y < h - 55:
-            cv2.putText(
-                img,
-                f"dP:{snapshot.rel_pitch_deg:+.0f} dY:{snapshot.rel_yaw_deg:+.0f}",
-                (sb_x, cur_y), FONT, 0.40, (180, 180, 180), 1,
-            )
+    # Group D: Head Pose status (compact)
+    if (cur_y + 18) < (h - footer_h):
+        head_vi = localize_head_state(snapshot.head_state)
+        head_col = COLOR_L1_YELLOW if snapshot.head_state == "DISTRACTION_WARNING" else TEXT_SECONDARY
+        tr.draw_text(img, head_vi, sb_x, cur_y + 2, head_col, size=10, max_width=bar_w)
 
-    if debug_roi and dual_roi is not None:
-        draw_debug_roi_inset(img, dual_roi, svm_output)
-
-    # Calibration banner if active or if requested calibration fell back to default
+    # === 3. CALIBRATION BANNER (when active or failed) ===
     if calibration_info is not None and calibration_info.phase != "DONE":
         pct = int(calibration_info.progress * 100)
-        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.88)
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 32, (20, 95, 165), alpha=0.90)
+        phase_vi = localize_calibration_phase(calibration_info.phase)
         if calibration_info.phase == "WAITING_FACE":
             cal_msg = (
-                f"CALIBRATING: Waiting for stable face... "
+                f"{phase_vi}… "
                 f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
             )
         elif calibration_info.phase == "EXTENDING":
             cal_msg = (
-                f"CALIBRATING (Extending): {calibration_info.sample_count}/"
-                f"{calibration_info.min_samples} samples "
+                f"{phase_vi}: {calibration_info.sample_count}/{calibration_info.min_samples} mẫu "
                 f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
             )
         else:
             cal_msg = (
-                f"CALIBRATING (Open eyes): {pct}% | "
-                f"{calibration_info.sample_count}/{calibration_info.min_samples} samples"
+                f"{phase_vi} (nhìn thẳng, mở mắt): {pct}% | "
+                f"{calibration_info.sample_count}/{calibration_info.min_samples} mẫu"
             )
-        cv2.putText(img, cal_msg, (sb_w + 10, banner_h + 23), FONT, 0.46, COLOR_WHITE, 1)
+        tr.draw_text(img, cal_msg, sb_w + 10, banner_h + 7, COLOR_WHITE, size=12, bold=True, max_width=w - sb_w - 16)
     elif calibration_progress is not None and calibration_progress < 1.0:
         pct = int(calibration_progress * 100)
-        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.85)
-        cv2.putText(
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 32, (20, 95, 165), alpha=0.88)
+        tr.draw_text(
             img,
-            f"CALIBRATING (Look straight, eyes open)... {pct}%",
-            (sb_w + 12, banner_h + 23),
-            FONT, 0.52, COLOR_WHITE, 1,
+            f"Đang hiệu chuẩn (nhìn thẳng, mắt mở)… {pct}%",
+            sb_w + 10,
+            banner_h + 7,
+            COLOR_WHITE,
+            size=12,
+            bold=True,
+            max_width=w - sb_w - 16,
         )
     elif calibration_status == "FAILED":
-        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 30, (0, 120, 180), alpha=0.82)
-        cv2.putText(
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 30, COLOR_INFO_AMBER, alpha=0.88)
+        tr.draw_text(
             img,
-            f"CALIBRATION FAILED -> Default EAR ({snapshot.ear_threshold:.3f}) | Press 'c' to retry",
-            (sb_w + 10, banner_h + 20),
-            FONT, 0.42, COLOR_WHITE, 1,
+            UI_LABELS_VI["cal_failed_banner"].format(thr=snapshot.ear_threshold),
+            sb_w + 10,
+            banner_h + 7,
+            TEXT_DARK,
+            size=11,
+            bold=True,
+            max_width=w - sb_w - 16,
         )
 
-    # Bottom warning banner (R02 scientific labels + escalation level)
-    if snapshot.drowsiness_state == "DROWSINESS_WARNING":
-        lvl = max(2, snapshot.alert_level)
-        banner_col = (0, 0, 255) if lvl >= 3 else COLOR_DANGER
-        msg = (
-            f"DROWSINESS_WARNING [L{lvl}]: Prolonged eye closure!"
-            if lvl >= 3
-            else "DROWSINESS_WARNING [L2]: Prolonged eye closure"
-        )
-        draw_filled_rect(img, 0, h - 46, w, h, banner_col, alpha=0.90)
-        cv2.putText(img, msg, (18, h - 16), FONT_BOLD, 0.64, COLOR_WHITE, 2)
-    elif snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE":
-        draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
-        cv2.putText(
-            img, "PROLONGED_EYE_CLOSURE [L1]: Stay alert",
-            (20, h - 16), FONT_BOLD, 0.66, (20, 20, 20), 2,
-        )
+    # === 4. OPTIONAL DEBUG ROI INSET (Priority 8, OFF by default) ===
+    if debug_roi and dual_roi is not None:
+        draw_debug_roi_inset(img, dual_roi, svm_output, renderer=tr)
+
+    # === 5. BOTTOM ALERT BANNER OR VIETNAMESE HOTKEY FOOTER ===
+    if snapshot.tracking_status == "CAMERA_BLACK_FRAME":
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_INFO_AMBER, alpha=0.92)
+        tr.draw_text(img, UI_LABELS_VI["black_frame_banner"], 14, h - footer_h + 11, TEXT_DARK, size=14, bold=True, max_width=w - 24)
+    elif snapshot.tracking_status != "TRACKING_OK":
+        draw_filled_rect(img, 0, h - footer_h, w, h, SURFACE_CARD, alpha=0.92)
+        cv2.line(img, (0, h - footer_h), (w, h - footer_h), COLOR_L1_YELLOW, 2)
+        tr.draw_text(img, UI_LABELS_VI["tracking_lost_banner"], 14, h - footer_h + 11, COLOR_L1_YELLOW, size=14, bold=True, max_width=w - 24)
+    elif snapshot.alert_level >= 3:
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_L3_RED, alpha=0.94)
+        tr.draw_text(img, ALERT_BANNER_DETAIL_VI[3], 14, h - footer_h + 11, COLOR_WHITE, size=14, bold=True, max_width=w - 24)
+    elif snapshot.alert_level == 2 or snapshot.drowsiness_state == "DROWSINESS_WARNING":
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_L2_ORANGE, alpha=0.92)
+        tr.draw_text(img, ALERT_BANNER_DETAIL_VI[2], 14, h - footer_h + 11, TEXT_DARK, size=14, bold=True, max_width=w - 24)
+    elif snapshot.alert_level == 1 or snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE":
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_L1_YELLOW, alpha=0.92)
+        tr.draw_text(img, ALERT_BANNER_DETAIL_VI[1], 14, h - footer_h + 11, TEXT_DARK, size=14, bold=True, max_width=w - 24)
     elif snapshot.drowsiness_state == "RECOVERING":
-        draw_filled_rect(img, 0, h - 40, w, h, (0, 140, 90), alpha=0.82)
-        cv2.putText(
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_OK, alpha=0.90)
+        tr.draw_text(
             img,
-            f"RECOVERING: Eyes open ({snapshot.stable_open_sec:.2f}s)",
-            (20, h - 13),
-            FONT,
-            0.56,
+            UI_LABELS_VI["recovering_banner"].format(sec=snapshot.stable_open_sec),
+            14,
+            h - footer_h + 11,
             COLOR_WHITE,
-            1,
+            size=13,
+            bold=True,
+            max_width=w - 24,
         )
     elif snapshot.head_state == "DISTRACTION_WARNING":
-        draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
-        cv2.putText(
-            img, "DISTRACTION_WARNING: Head deviation",
-            (20, h - 16), FONT_BOLD, 0.68, (20, 20, 20), 2,
-        )
-    elif snapshot.tracking_status == "CAMERA_BLACK_FRAME":
-        draw_filled_rect(img, 0, h - 42, w, h, (0, 95, 165), alpha=0.88)
-        cv2.putText(
-            img, "CAMERA_BLACK_FRAME: Check camera shutter / video feed",
-            (20, h - 14), FONT, 0.56, COLOR_WHITE, 1,
-        )
-    elif snapshot.tracking_status == "TRACKING_LOST":
-        draw_filled_rect(img, 0, h - 40, w, h, (70, 70, 70), alpha=0.85)
-        cv2.putText(
-            img, "TRACKING_LOST: Face not detected",
-            (20, h - 13), FONT, 0.60, COLOR_WHITE, 1,
-        )
+        draw_filled_rect(img, 0, h - footer_h, w, h, COLOR_L1_YELLOW, alpha=0.90)
+        tr.draw_text(img, "[!] Cảnh báo mất tập trung hướng đầu", 14, h - footer_h + 11, TEXT_DARK, size=14, bold=True, max_width=w - 24)
+    else:
+        draw_filled_rect(img, 0, h - footer_h, w, h, SURFACE_BG, alpha=0.82)
+        cv2.line(img, (0, h - footer_h), (w, h - footer_h), BORDER_SUBTLE, 1)
+        tr.draw_text(img, UI_LABELS_VI["shortcuts"], 12, h - footer_h + 5, TEXT_SECONDARY, size=11, max_width=w - 20)
