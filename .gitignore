@@ -1,0 +1,37 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Reference repositories (cloned for comparison only)
+_references/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
+
+# Datasets, binary models & runtime outputs
+datasets/
+models/*.task
+models/*.joblib
+models/*.pkl
+results/
+logs/
+plots/
+screenshots/
+*.mp4
+*.avi
+*.mov
+
+# OS files
+Thumbs.db
+.DS_Store
