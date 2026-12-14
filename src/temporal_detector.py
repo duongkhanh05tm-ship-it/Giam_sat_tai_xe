@@ -43,9 +43,23 @@ class FrameMetricsInput:
     yaw_deg: Optional[float] = None
     roll_deg: Optional[float] = None
     is_black_frame: bool = False
-    # Extension hooks for future ML phase (remain None in EAR baseline):
+    # Extension hooks for ML integration (DMS-ML-03; remain default/None in EAR mode):
     svm_decision_score: Optional[float] = None
     svm_eye_label: Optional[int] = None
+    active_mode: str = "ear"                     # "ear" | "svm"
+    external_eye_state: Optional[str] = None     # "OPEN" | "CLOSED" | "UNKNOWN" (when active_mode="svm")
+    svm_left_label: str = ""
+    svm_right_label: str = ""
+    svm_left_margin: Optional[float] = None
+    svm_right_margin: Optional[float] = None
+    svm_agg_label: str = ""
+    svm_agg_margin: Optional[float] = None
+    svm_agg_reason: str = ""
+    roi_quality_left: str = ""
+    roi_quality_right: str = ""
+    roi_reason_left: str = ""
+    roi_reason_right: str = ""
+    svm_infer_ms: Optional[float] = None
 
 
 @dataclass
@@ -75,6 +89,21 @@ class DriverStateSnapshot:
     event: str = ""
     stable_open_sec: float = 0.0
     episode_count: int = 0
+    # DMS-ML-03 diagnostic & comparison fields (default values preserve backward compatibility)
+    active_mode: str = "ear"
+    ear_eye_state: str = "UNKNOWN"
+    svm_left_label: str = ""
+    svm_right_label: str = ""
+    svm_left_margin: Optional[float] = None
+    svm_right_margin: Optional[float] = None
+    svm_agg_label: str = ""
+    svm_agg_margin: Optional[float] = None
+    svm_agg_reason: str = ""
+    roi_quality_left: str = ""
+    roi_quality_right: str = ""
+    roi_reason_left: str = ""
+    roi_reason_right: str = ""
+    svm_infer_ms: Optional[float] = None
 
 
 class DriverTemporalAnalyzer:
@@ -100,6 +129,7 @@ class DriverTemporalAnalyzer:
         self._in_alert_episode: bool = False
         self._head_deviation_sec: float = 0.0
         self._tracking_lost_sec: float = 0.0
+        self._unknown_eye_sec: float = 0.0
         self._black_frame_sec: float = 0.0
         # Historical statistics (preserved across recoveries; cleared only on explicit reset())
         self._blink_count: int = 0
@@ -115,6 +145,7 @@ class DriverTemporalAnalyzer:
         self._in_alert_episode = False
         self._head_deviation_sec = 0.0
         self._tracking_lost_sec = 0.0
+        self._unknown_eye_sec = 0.0
         self._black_frame_sec = 0.0
         if clear_history:
             self._blink_count = 0
@@ -189,8 +220,23 @@ class DriverTemporalAnalyzer:
                 ear_avg = float(sum(valid_ears) / len(valid_ears))
 
         eye_alert_level = 0
+        mode = obs.active_mode if obs.active_mode in ("ear", "svm") else "ear"
+        ear_eye_state = (
+            self._classify_eye_ear(ear_avg)
+            if (obs.has_face and not obs.is_black_frame and ear_avg is not None)
+            else "UNKNOWN"
+        )
 
-        if not obs.has_face or ear_avg is None:
+        # In EAR mode, missing face/black frame/invalid EAR is TRACKING_LOST.
+        # In SVM mode, missing face or black frame is TRACKING_LOST; invalid ROI with a tracked
+        # face keeps TRACKING_OK with eye_state=UNKNOWN (never silently falls back to EAR).
+        tracking_lost = (
+            (not obs.has_face)
+            or obs.is_black_frame
+            or (mode == "ear" and ear_avg is None)
+        )
+
+        if tracking_lost:
             if (
                 obs.is_black_frame
                 and self._black_frame_sec >= self.config.black_frame_duration_sec
@@ -203,6 +249,7 @@ class DriverTemporalAnalyzer:
 
             eye_state = "UNKNOWN"
             self._tracking_lost_sec += dt
+            self._unknown_eye_sec += dt
             # UNKNOWN is NEVER treated as OPEN recovery or CLOSED closure (R03)
             self._stable_open_sec = 0.0
             self._observed_closed_sec = 0.0
@@ -220,9 +267,30 @@ class DriverTemporalAnalyzer:
         else:
             tracking_status = "TRACKING_OK"
             self._tracking_lost_sec = 0.0
-            eye_state = self._classify_eye_ear(ear_avg)
+            if mode == "svm":
+                ext_state = obs.external_eye_state
+                eye_state = ext_state if ext_state in ("OPEN", "CLOSED", "UNKNOWN") else "UNKNOWN"
+            else:
+                eye_state = ear_eye_state
 
-            if eye_state == "CLOSED":
+            if eye_state == "UNKNOWN":
+                # R03: UNKNOWN eye state (e.g. invalid ROI or strong eye disagreement)
+                # NEVER increments closure duration and NEVER acts as OPEN recovery.
+                self._unknown_eye_sec += dt
+                self._stable_open_sec = 0.0
+                self._observed_closed_sec = 0.0
+                if self._unknown_eye_sec > self.config.tracking_lost_grace_sec:
+                    self._closure_evidence_sec = max(
+                        0.0,
+                        self._closure_evidence_sec - self.config.evidence_decay_lost_rate * dt,
+                    )
+                    if self._closure_evidence_sec == 0.0:
+                        self._in_alert_episode = False
+                drowsiness_state = "NORMAL"
+                eye_alert_level = 0
+                event = "eye_state_unknown"
+            elif eye_state == "CLOSED":
+                self._unknown_eye_sec = 0.0
                 self._stable_open_sec = 0.0
                 self._observed_closed_sec += dt
                 self._closure_evidence_sec = min(
@@ -244,6 +312,7 @@ class DriverTemporalAnalyzer:
                     drowsiness_state = "NORMAL"
 
             else:  # eye_state == "OPEN"
+                self._unknown_eye_sec = 0.0
                 # Valid open-eye evidence immediately stops scheduling new eye-closure alerts
                 eye_alert_level = 0
                 self._stable_open_sec += dt
@@ -338,4 +407,18 @@ class DriverTemporalAnalyzer:
             event=event,
             stable_open_sec=self._stable_open_sec,
             episode_count=self._episode_count,
+            active_mode=mode,
+            ear_eye_state=ear_eye_state,
+            svm_left_label=obs.svm_left_label,
+            svm_right_label=obs.svm_right_label,
+            svm_left_margin=obs.svm_left_margin,
+            svm_right_margin=obs.svm_right_margin,
+            svm_agg_label=obs.svm_agg_label,
+            svm_agg_margin=obs.svm_agg_margin,
+            svm_agg_reason=obs.svm_agg_reason,
+            roi_quality_left=obs.roi_quality_left,
+            roi_quality_right=obs.roi_quality_right,
+            roi_reason_left=obs.roi_reason_left,
+            roi_reason_right=obs.roi_reason_right,
+            svm_infer_ms=obs.svm_infer_ms,
         )

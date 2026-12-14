@@ -1,0 +1,480 @@
+{
+  "benchmarked_utc": "2026-12-14T16:49:02Z",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "physical_cores": 6,
+    "logical_cores": 12,
+    "python": "3.12.8",
+    "peak_rss_mb_end": 216.89
+  },
+  "batch_two_eye_parity_and_speed": {
+    "parity_exact": true,
+    "max_margin_abs_diff": 8.881784197001252e-16,
+    "sample_prediction": {
+      "left_label": "OPEN",
+      "left_margin": -2.343006,
+      "right_label": "OPEN",
+      "right_margin": -2.057891,
+      "aggregate_label": "OPEN",
+      "aggregation_reason": "BOTH_EYES_AGREE"
+    },
+    "batched_two_eye_svm_only": {
+      "count": 100,
+      "mean_ms": 0.906,
+      "median_ms": 0.905,
+      "p95_ms": 1.2431
+    },
+    "sequential_two_eye_svm_only": {
+      "count": 100,
+      "mean_ms": 1.6526,
+      "median_ms": 1.6132,
+      "p95_ms": 2.2771
+    },
+    "batched_two_eye_total_infer": {
+      "count": 100,
+      "mean_ms": 3.6483,
+      "median_ms": 3.5088,
+      "p95_ms": 4.8846
+    },
+    "sequential_two_eye_total_infer": {
+      "count": 100,
+      "mean_ms": 4.4317,
+      "median_ms": 4.2668,
+      "p95_ms": 5.9142
+    }
+  },
+  "video_public_face_benchmark": {
+    "source_description": "Temporary 512x512 AVI generated from public-domain skimage.data.astronaut() (real face detected every frame)",
+    "results": {
+      "ear_baseline": {
+        "mode": "ear",
+        "compare_mode": false,
+        "frames_processed": 60,
+        "faces_detected": 60,
+        "svm_model_loaded": false,
+        "svm_frames_classified": 0,
+        "svm_unknown_frames": 0,
+        "wall_elapsed_sec": 1.229,
+        "effective_fps_headless": 48.82,
+        "reported_avg_fps": 53.09,
+        "rss_before_mb": 190.86,
+        "rss_after_mb": 189.02,
+        "stages": {
+          "capture": {
+            "count": 57,
+            "mean_ms": 1.7062,
+            "median_ms": 1.7667,
+            "p95_ms": 2.1227
+          },
+          "mediapipe": {
+            "count": 57,
+            "mean_ms": 14.3367,
+            "median_ms": 13.9344,
+            "p95_ms": 17.2974
+          },
+          "roi_extract": {
+            "count": 0,
+            "mean_ms": null,
+            "median_ms": null,
+            "p95_ms": null
+          },
+          "eye_preprocess": {
+            "count": 0,
+            "mean_ms": null,
+            "median_ms": null,
+            "p95_ms": null
+          },
+          "hog_extract": {
+            "count": 0,
+            "mean_ms": null,
+            "median_ms": null,
+            "p95_ms": null
+          },
+          "svm_predict": {
+            "count": 0,
+            "mean_ms": null,
+            "median_ms": null,
+            "p95_ms": null
+          },
+          "temporal": {
+            "count": 57,
+            "mean_ms": 0.0612,
+            "median_ms": 0.0615,
+            "p95_ms": 0.0815
+          },
+          "hud_offscreen_measured_separately": {
+            "count": 50,
+            "mean_ms": 2.2361,
+            "median_ms": 2.2012,
+            "p95_ms": 2.7913
+          },
+          "end_to_end_headless": {
+            "count": 57,
+            "mean_ms": 17.8232,
+            "median_ms": 17.1613,
+            "p95_ms": 21.449
+          }
+        }
+      },
+      "svm_mode": {
+        "mode": "svm",
+        "compare_mode": false,
+        "frames_processed": 60,
+        "faces_detected": 60,
+        "svm_model_loaded": true,
+        "svm_frames_classified": 60,
+        "svm_unknown_frames": 0,
+        "wall_elapsed_sec": 1.596,
+        "effective_fps_headless": 37.6,
+        "reported_avg_fps": 41.89,
+        "rss_before_mb": 189.02,
+        "rss_after_mb": 189.4,
+        "stages": {
+          "capture": {
+            "count": 57,
+            "mean_ms": 1.8712,
+            "median_ms": 1.9659,
+            "p95_ms": 2.2933
+          },
+          "mediapipe": {
+            "count": 57,
+            "mean_ms": 15.3919,
+            "median_ms": 15.2585,
+            "p95_ms": 17.6972
+          },
+          "roi_extract": {
+            "count": 57,
+            "mean_ms": 0.711,
+            "median_ms": 0.7185,
+            "p95_ms": 0.9554
+          },
+          "eye_preprocess": {
+            "count": 57,
+            "mean_ms": 0.1669,
+            "median_ms": 0.1606,
+            "p95_ms": 0.2231
+          },
+          "hog_extract": {
+            "count": 57,
+            "mean_ms": 2.4353,
+            "median_ms": 2.4472,
+            "p95_ms": 3.4029
+          },
+          "svm_predict": {
+            "count": 57,
+            "mean_ms": 1.0035,
+            "median_ms": 1.0649,
+            "p95_ms": 1.2378
+          },
+          "temporal": {
+            "count": 57,
+            "mean_ms": 0.0624,
+            "median_ms": 0.0605,
+            "p95_ms": 0.0787
+          },
+          "hud_offscreen_measured_separately": {
+            "count": 50,
+            "mean_ms": 2.4283,
+            "median_ms": 2.4821,
+            "p95_ms": 2.7966
+          },
+          "end_to_end_headless": {
+            "count": 57,
+            "mean_ms": 23.7011,
+            "median_ms": 23.7869,
+            "p95_ms": 26.3784
+          }
+        }
+      },
+      "compare_ear_plus_svm": {
+        "mode": "ear",
+        "compare_mode": true,
+        "frames_processed": 60,
+        "faces_detected": 60,
+        "svm_model_loaded": true,
+        "svm_frames_classified": 60,
+        "svm_unknown_frames": 0,
+        "wall_elapsed_sec": 1.54,
+        "effective_fps_headless": 38.96,
+        "reported_avg_fps": 41.87,
+        "rss_before_mb": 189.4,
+        "rss_after_mb": 190.14,
+        "stages": {
+          "capture": {
+            "count": 57,
+            "mean_ms": 1.9693,
+            "median_ms": 2.0449,
+            "p95_ms": 2.362
+          },
+          "mediapipe": {
+            "count": 57,
+            "mean_ms": 15.217,
+            "median_ms": 14.9399,
+            "p95_ms": 19.43
+          },
+          "roi_extract": {
+            "count": 57,
+            "mean_ms": 0.6463,
+            "median_ms": 0.6005,
+            "p95_ms": 0.8876
+          },
+          "eye_preprocess": {
+            "count": 57,
+            "mean_ms": 0.1575,
+            "median_ms": 0.1633,
+            "p95_ms": 0.2198
+          },
+          "hog_extract": {
+            "count": 57,
+            "mean_ms": 2.311,
+            "median_ms": 2.1795,
+            "p95_ms": 3.2729
+          },
+          "svm_predict": {
+            "count": 57,
+            "mean_ms": 0.9985,
+            "median_ms": 0.9882,
+            "p95_ms": 1.2235
+          },
+          "temporal": {
+            "count": 57,
+            "mean_ms": 0.0673,
+            "median_ms": 0.069,
+            "p95_ms": 0.0957
+          },
+          "hud_offscreen_measured_separately": {
+            "count": 50,
+            "mean_ms": 3.4668,
+            "median_ms": 3.4035,
+            "p95_ms": 4.2149
+          },
+          "end_to_end_headless": {
+            "count": 57,
+            "mean_ms": 23.4447,
+            "median_ms": 23.3548,
+            "p95_ms": 27.1059
+          }
+        }
+      }
+    }
+  },
+  "headless_live_webcam_benchmark": {
+    "status": "WEBCAM_NO_FACE_DETECTED",
+    "classification_note": "Live webcam opened cleanly, but 0 faces were detected during automated headless run; MUST NOT be reported as a real-face webcam benchmark.",
+    "ear_baseline": {
+      "mode": "ear",
+      "compare_mode": false,
+      "frames_processed": 15,
+      "faces_detected": 0,
+      "svm_model_loaded": false,
+      "svm_frames_classified": 0,
+      "svm_unknown_frames": 0,
+      "wall_elapsed_sec": 21.66,
+      "effective_fps_headless": 0.69,
+      "reported_avg_fps": 35.59,
+      "rss_before_mb": 190.14,
+      "rss_after_mb": 270.31,
+      "stages": {
+        "capture": {
+          "count": 12,
+          "mean_ms": 25.3207,
+          "median_ms": 25.3149,
+          "p95_ms": 36.681
+        },
+        "mediapipe": {
+          "count": 12,
+          "mean_ms": 3.8035,
+          "median_ms": 3.8182,
+          "p95_ms": 4.5144
+        },
+        "roi_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "eye_preprocess": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "hog_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "svm_predict": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "temporal": {
+          "count": 12,
+          "mean_ms": 0.055,
+          "median_ms": 0.0563,
+          "p95_ms": 0.0646
+        },
+        "hud_offscreen_measured_separately": {
+          "count": 50,
+          "mean_ms": 2.2361,
+          "median_ms": 2.2012,
+          "p95_ms": 2.7913
+        },
+        "end_to_end_headless": {
+          "count": 12,
+          "mean_ms": 30.7127,
+          "median_ms": 30.7013,
+          "p95_ms": 41.2789
+        }
+      }
+    },
+    "svm_mode": {
+      "mode": "svm",
+      "compare_mode": false,
+      "frames_processed": 15,
+      "faces_detected": 0,
+      "svm_model_loaded": true,
+      "svm_frames_classified": 0,
+      "svm_unknown_frames": 0,
+      "wall_elapsed_sec": 26.73,
+      "effective_fps_headless": 0.56,
+      "reported_avg_fps": 31.2,
+      "rss_before_mb": 269.7,
+      "rss_after_mb": 259.37,
+      "stages": {
+        "capture": {
+          "count": 12,
+          "mean_ms": 27.7138,
+          "median_ms": 25.0404,
+          "p95_ms": 37.2381
+        },
+        "mediapipe": {
+          "count": 12,
+          "mean_ms": 4.0364,
+          "median_ms": 4.0957,
+          "p95_ms": 4.6481
+        },
+        "roi_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "eye_preprocess": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "hog_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "svm_predict": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "temporal": {
+          "count": 12,
+          "mean_ms": 0.0543,
+          "median_ms": 0.0541,
+          "p95_ms": 0.0631
+        },
+        "hud_offscreen_measured_separately": {
+          "count": 50,
+          "mean_ms": 2.4283,
+          "median_ms": 2.4821,
+          "p95_ms": 2.7966
+        },
+        "end_to_end_headless": {
+          "count": 12,
+          "mean_ms": 33.3427,
+          "median_ms": 30.7774,
+          "p95_ms": 42.3475
+        }
+      }
+    },
+    "compare_ear_plus_svm": {
+      "mode": "ear",
+      "compare_mode": true,
+      "frames_processed": 15,
+      "faces_detected": 0,
+      "svm_model_loaded": true,
+      "svm_frames_classified": 0,
+      "svm_unknown_frames": 0,
+      "wall_elapsed_sec": 26.331,
+      "effective_fps_headless": 0.57,
+      "reported_avg_fps": 30.03,
+      "rss_before_mb": 258.72,
+      "rss_after_mb": 259.04,
+      "stages": {
+        "capture": {
+          "count": 12,
+          "mean_ms": 27.6294,
+          "median_ms": 26.3669,
+          "p95_ms": 36.8267
+        },
+        "mediapipe": {
+          "count": 12,
+          "mean_ms": 3.771,
+          "median_ms": 3.7964,
+          "p95_ms": 4.2348
+        },
+        "roi_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "eye_preprocess": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "hog_extract": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "svm_predict": {
+          "count": 0,
+          "mean_ms": null,
+          "median_ms": null,
+          "p95_ms": null
+        },
+        "temporal": {
+          "count": 12,
+          "mean_ms": 0.0598,
+          "median_ms": 0.0569,
+          "p95_ms": 0.0879
+        },
+        "hud_offscreen_measured_separately": {
+          "count": 50,
+          "mean_ms": 3.4668,
+          "median_ms": 3.4035,
+          "p95_ms": 4.2149
+        },
+        "end_to_end_headless": {
+          "count": 12,
+          "mean_ms": 33.0937,
+          "median_ms": 31.9079,
+          "p95_ms": 42.206
+        }
+      }
+    }
+  },
+  "manual_webcam_with_real_face": {
+    "status": "NOT RUN",
+    "note": "Requires Owner seated safely at desk in front of webcam with GUI window active."
+  }
+}

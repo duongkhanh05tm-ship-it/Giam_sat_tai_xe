@@ -2,9 +2,10 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-ML-02`):**
-> - **EAR Computer Vision Baseline (`DMS-BASE-03`, commit `b0835ea`):** Đã tích hợp **MediaPipe Tasks API (`FaceLandmarker`)**, hiệu chuẩn **adaptive calibration** (tối đa `10` giây, phím `c`), cảnh báo âm thanh 3 cấp tăng dần (`1.2s / 2.0s / 4.0s`) trên 1 worker duy nhất, cơ chế phục hồi `0.5s`, phát hiện frame đen và cửa sổ OpenCV hỗ trợ phóng to/fullscreen giữ tỷ lệ. Baseline này được **giữ nguyên để đối chứng thực nghiệm** (vẫn đang chờ hoàn tất các kịch bản manual seated verification).
-> - **Mô hình Học máy HOG + Linear SVM (`DMS-ML-02`, nhánh `dms-ml-02`):** Đã hoàn tất Data Integrity Gate (kèm kiểm tra decoded-pixel), huấn luyện phân giai đoạn trên MRL Eye Dataset (ảnh hồng ngoại IR — `59,506` Train / `12,654` Val), Model Freeze Gate và đánh giá độc lập duy nhất một lần trên Locked Test (`12,667` ảnh / `5` chủ thể: `Macro F1 = 0.8500`, `ROC-AUC = 0.9334`, `1-eye median = 1.054 ms`). **Chưa tích hợp SVM vào webcam runtime** (dự kiến triển khai và kiểm chứng IR→RGB ở `DMS-ML-03`).
+> **Trạng thái hiện tại (`DMS-ML-03`, nhánh `dms-ml-03`):**
+> - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** Chạy trên MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `c`), cảnh báo âm thanh 3 cấp (`1.2s / 2.0s / 4.0s`) trên 1 worker duy nhất, recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/fullscreen giữ tỷ lệ. **Được giữ nguyên làm đối chứng** (manual seated verification vẫn đang chờ Owner nghiệm thu).
+> - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không chứng minh hiệu năng webcam RGB.**
+> - **Tích hợp thời gian thực (`DMS-ML-03`):** Đã tích hợp cắt Eye ROI giải phẫu có căn chỉnh roll (`src/eye_roi.py`), nạp mô hình đóng băng 1 lần có kiểm tra SHA-256 (`src/svm_eye_classifier.py`), chế độ CLI `--mode ear`, `--mode svm`, `--compare` / `--shadow-svm`, `--debug-roi`, logging `dms_ml_03_v1` và benchmark pipeline. **Chưa triển khai Hybrid Fusion hoàn chỉnh (`DMS-ML-04`).**
 
 ---
 
@@ -21,9 +22,10 @@ Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị gi
 - `src/session_logger.py` & `src/analyze_session.py`: Ghi log CSV theo chu kỳ/sự kiện + metadata JSON và vẽ biểu đồ hậu kỳ.
 - `src/hud.py` & `src/pipeline.py`: Hiển thị HUD OpenCV tách biệt trạng thái và điều phối vòng lặp xử lý (giữ nguyên làm baseline đối chứng).
 - `src/eye_preprocessing.py`: Module tiền xử lý ảnh mắt dùng chung (hỗ trợ rõ ràng `GRAY`/`BGR`/`RGB`, resize, chuẩn hóa per-image, bảo vệ ảnh lỗi/đồng nhất).
+- `src/eye_roi.py` & `src/svm_eye_classifier.py`: Cắt vuông vùng mắt giải phẫu có căn chỉnh roll cục bộ, cổng chất lượng ROI thử nghiệm, nạp mô hình SVM đóng băng 1 lần có xác minh SHA-256 và tổng hợp 2 mắt (`DMS-ML-03`).
 - `src/ml_data/`: Pipeline tải an toàn, kiểm định streaming, chia tập độc lập chủ thể (`seed=42`) và EDA cho MRL Eye Dataset (`DMS-ML-01`).
-- `src/ml/` & `configs/ml_training_config.json`: Data Integrity Gate, trích xuất HOG có memmap cache resumable, huấn luyện `LinearSVC` phân giai đoạn, Model Freeze Gate, đánh giá Locked Test và benchmark offline (`DMS-ML-02`).
-- `tests/`: Bộ kiểm thử tự động `unittest` (**46 tests**: 34 baseline + 5 MRL dataset + 7 HOG+SVM pipeline).
+- `src/ml/` & `configs/ml_training_config.json`: Data Integrity Gate, trích xuất HOG có memmap cache resumable, huấn luyện `LinearSVC` phân giai đoạn, Model Freeze Gate, đánh giá Locked Test và benchmark pipeline (`DMS-ML-02`, `DMS-ML-03`).
+- `tests/`: Bộ kiểm thử tự động `unittest` (**52 tests**: 34 baseline + 5 MRL dataset + 7 HOG+SVM training + 6 real-time SVM integration).
 
 ---
 
@@ -46,11 +48,17 @@ Nếu chưa có tệp model `models/face_landmarker.task`, tải từ nguồn ch
 ### 1. Chạy với Webcam
 
 ```powershell
-# Chạy webcam mặc định (index 0)
-.\.venv\Scripts\python.exe main.py --source 0
+# Chạy webcam chế độ EAR baseline kèm hiệu chuẩn thích ứng (tối đa 10 giây, không nạp SVM)
+.\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate
 
-# Chạy kèm hiệu chuẩn EAR cá nhân hóa thích ứng đầu phiên (tối đa 10 giây, khuyến nghị)
-.\.venv\Scripts\python.exe main.py --source 0 --calibrate
+# Chạy webcam chế độ SVM thời gian thực (mô hình đóng băng HOG + LinearSVC)
+.\.venv\Scripts\python.exe main.py --source 0 --mode svm
+
+# Chạy chế độ so sánh EAR vs SVM (ghi log cả 2; EAR điều khiển cảnh báo)
+.\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate --compare
+
+# Chạy chế độ Debug Eye ROI (hiển thị 2 khung cắt mắt giải phẫu, không lưu ảnh)
+.\.venv\Scripts\python.exe main.py --source 0 --mode svm --compare --debug-roi
 
 # Chạy không bật âm thanh hoặc không ghi log CSV
 .\.venv\Scripts\python.exe main.py --source 0 --no-audio --no-log
@@ -101,7 +109,7 @@ Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước
 .\.venv\Scripts\python.exe -m src.ml.evaluate_svm --config configs/ml_training_config.json
 ```
 
-### 6. Chạy kiểm thử tự động (46 tests)
+### 6. Chạy kiểm thử tự động (52 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -114,6 +122,7 @@ Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước
 - [Báo cáo nghiên cứu mã nguồn mở](docs/research/REPOSITORY_REVIEW.md)
 - [Báo cáo kiểm định & chia tập MRL Eye Dataset (DMS-ML-01)](docs/research/MRL_DATASET_REVIEW.md)
 - [Báo cáo huấn luyện & đánh giá HOG + Linear SVM (DMS-ML-02)](docs/implementation/ML_TRAINING_REPORT.md)
+- [Báo cáo tích hợp SVM thời gian thực & sẵn sàng RGB (DMS-ML-03)](docs/implementation/SVM_RUNTIME_INTEGRATION.md)
 - [Báo cáo tích hợp Baseline (DMS-BASE-01)](docs/implementation/BASELINE_INTEGRATION.md)
 - [Thông báo bản quyền & mã nguồn bên thứ ba](THIRD_PARTY_NOTICES.md)
 - [Tiến độ dự án](PROGRESS.md)

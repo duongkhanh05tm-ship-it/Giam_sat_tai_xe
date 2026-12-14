@@ -40,5 +40,18 @@
   "csv_log_interval_sec": 0.25,
   "csv_flush_interval_sec": 2.0,
   "log_dir": "logs",
-  "notes": "Experimental baseline configuration for EAR + MediaPipe Tasks API. Thresholds and escalation timings are experimental, NOT universal optimal values."
+  "detection_mode": "ear",
+  "svm_model_path": "models/eye_state_svm.joblib",
+  "svm_metadata_path": "models/eye_state_svm.metadata.json",
+  "svm_verify_sha256": true,
+  "svm_batch_two_eyes": true,
+  "svm_aggregation_policy": "mean_margin_conflict_guard",
+  "svm_single_eye_policy": "unknown",
+  "svm_conflict_abs_margin": 0.25,
+  "svm_extreme_asymmetry_gap": 2.0,
+  "roi_padding_scale": 1.6,
+  "roi_enable_roll_alignment": true,
+  "roi_min_size_px": 16,
+  "roi_max_oob_ratio": 0.12,
+  "notes": "Experimental configuration for EAR baseline and DMS-ML-03 real-time frozen SVM integration. ROI quality and two-eye aggregation thresholds are experimental."
 }

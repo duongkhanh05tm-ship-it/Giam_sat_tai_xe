@@ -25,6 +25,7 @@ import cv2
 from src.alert_system import AlertSystem
 from src.calibration import BaselineCalibrator, CalibrationProfile, CalibrationProgressInfo
 from src.config import BaselineConfig
+from src.eye_roi import DualEyeROIResult, EyeROIConfig, extract_dual_eye_rois
 from src.face_landmarker import MediaPipeFaceLandmarker
 from src.face_metrics import (
     LEFT_EYE_CONTOUR_IDX,
@@ -39,11 +40,16 @@ from src.face_metrics import (
 )
 from src.hud import draw_eye_contours, draw_hud, fit_frame_to_window
 from src.session_logger import SessionLogger, close_runtime_logger, setup_runtime_logger
+from src.svm_eye_classifier import (
+    DualEyeSVMOutput,
+    RealTimeSVMEyeClassifier,
+    SVMEyeClassifierConfig,
+)
 from src.temporal_detector import DriverStateSnapshot, DriverTemporalAnalyzer, FrameMetricsInput
 from src.video_source import VideoSource, is_black_frame
 
 
-WINDOW_NAME = "Giam Sat Tai Xe - EAR Baseline"
+WINDOW_NAME = "Giam Sat Tai Xe - Driver Monitor"
 
 
 @dataclass
@@ -60,6 +66,12 @@ class RunSummary:
     calibration: CalibrationProfile | None
     audio_backend: str
     episode_count: int = 0
+    active_mode: str = "ear"
+    compare_mode: bool = False
+    svm_model_loaded: bool = False
+    svm_model_sha256: str = ""
+    svm_frames_classified: int = 0
+    svm_unknown_frames: int = 0
 
 
 def _make_calibrator(cfg: BaselineConfig) -> BaselineCalibrator:
@@ -73,6 +85,28 @@ def _make_calibrator(cfg: BaselineConfig) -> BaselineCalibrator:
     )
 
 
+def _make_roi_config(cfg: BaselineConfig) -> EyeROIConfig:
+    return EyeROIConfig(
+        padding_scale=cfg.roi_padding_scale,
+        enable_roll_alignment=cfg.roi_enable_roll_alignment,
+        min_roi_size_px=cfg.roi_min_size_px,
+        max_oob_ratio=cfg.roi_max_oob_ratio,
+    )
+
+
+def _make_svm_config(cfg: BaselineConfig) -> SVMEyeClassifierConfig:
+    return SVMEyeClassifierConfig(
+        model_path=cfg.svm_model_path,
+        metadata_path=cfg.svm_metadata_path,
+        verify_sha256=cfg.svm_verify_sha256,
+        batch_two_eyes=cfg.svm_batch_two_eyes,
+        aggregation_policy=cfg.svm_aggregation_policy,
+        single_eye_policy=cfg.svm_single_eye_policy,
+        conflict_abs_margin=cfg.svm_conflict_abs_margin,
+        extreme_asymmetry_gap=cfg.svm_extreme_asymmetry_gap,
+    )
+
+
 def run_baseline_monitor(
     source: str | int = 0,
     config: BaselineConfig | None = None,
@@ -81,16 +115,50 @@ def run_baseline_monitor(
     headless: bool = False,
     max_frames: int | None = None,
     show_contours: bool = True,
+    mode: str | None = None,
+    compare_mode: bool = False,
+    debug_roi: bool = False,
+    svm_classifier: RealTimeSVMEyeClassifier | None = None,
+    stage_timings: dict[str, list[float]] | None = None,
 ) -> RunSummary:
-    """Run the EAR computer vision baseline on a webcam or video file."""
+    """Run the driver monitoring pipeline in EAR, SVM, or comparison mode."""
     cfg = config if config is not None else BaselineConfig()
     cfg.validate()
 
+    active_mode = (mode if mode is not None else cfg.detection_mode).strip().lower()
+    if active_mode not in ("ear", "svm"):
+        raise ValueError(f"Unsupported mode={active_mode!r}; expected 'ear' or 'svm'.")
+    need_svm = (active_mode == "svm") or bool(compare_mode)
+
     app_logger = setup_runtime_logger(cfg.log_dir if enable_log else None)
-    app_logger.info("Starting baseline monitor (source=%s, headless=%s)", source, headless)
+    app_logger.info(
+        "Starting driver monitor (mode=%s, compare=%s, debug_roi=%s, source=%s, headless=%s)",
+        active_mode,
+        compare_mode,
+        debug_roi,
+        source,
+        headless,
+    )
+
+    roi_cfg = _make_roi_config(cfg)
+    svm_cfg = _make_svm_config(cfg)
+    active_svm: RealTimeSVMEyeClassifier | None = None
+    if need_svm:
+        # Load frozen SVM model ONCE at initialization (never per-frame, never in pure EAR mode)
+        active_svm = (
+            svm_classifier
+            if svm_classifier is not None
+            else RealTimeSVMEyeClassifier(svm_config=svm_cfg, roi_config=roi_cfg)
+        )
+        app_logger.info(
+            "Loaded frozen SVM bundle once: model_id=%s sha256=%s",
+            active_svm.model_id,
+            active_svm.model_sha256[:16],
+        )
 
     calibrator = _make_calibrator(cfg) if run_calibration else None
     analyzer = DriverTemporalAnalyzer(cfg)
+    # Single AlertSystem scheduler controlled strictly by active_mode
     alerter = AlertSystem(
         cooldown_sec=cfg.alert_cooldown_sec,
         enable_audio=(cfg.enable_audio and not headless),
@@ -100,24 +168,18 @@ def run_baseline_monitor(
             3: cfg.alert_repeat_level3_sec,
         },
     )
-    session_logger = (
-        SessionLogger(
-            log_dir=cfg.log_dir,
-            log_interval_sec=cfg.csv_log_interval_sec,
-            flush_interval_sec=cfg.csv_flush_interval_sec,
-        )
-        if enable_log
-        else None
-    )
 
     video: VideoSource | None = None
     landmarker: MediaPipeFaceLandmarker | None = None
+    session_logger: SessionLogger | None = None
     calibration_profile: CalibrationProfile | None = None
 
     frames_processed = 0
     faces_detected = 0
     prolonged_events = 0
     warning_events = 0
+    svm_frames_classified = 0
+    svm_unknown_frames = 0
     prev_drowsiness_state = "NORMAL"
 
     frame_times: deque[float] = deque(maxlen=30)
@@ -125,25 +187,58 @@ def run_baseline_monitor(
     window_initialized = False
     is_fullscreen = False
 
+    def _record_timing(stage_name: str, ms: float) -> None:
+        if stage_timings is not None:
+            stage_timings.setdefault(stage_name, []).append(float(ms))
+
+    def _build_session_extra_meta() -> dict[str, object]:
+        return {
+            "active_mode": active_mode,
+            "compare_mode": bool(compare_mode),
+            "debug_roi": bool(debug_roi),
+            "svm_model_loaded": active_svm is not None,
+            "model_id": active_svm.model_id if active_svm is not None else None,
+            "model_sha256": active_svm.model_sha256 if active_svm is not None else None,
+            "config_fingerprint": active_svm.config_fingerprint if active_svm is not None else None,
+            "roi_config": roi_cfg.to_dict(),
+            "svm_config": svm_cfg.to_dict() if active_svm is not None else None,
+        }
+
     try:
         video = VideoSource(
             source=source,
             width=cfg.camera_width,
             height=cfg.camera_height,
         )
+        source_type = "webcam" if video.is_live else "video"
+        session_logger = (
+            SessionLogger(
+                log_dir=cfg.log_dir,
+                log_interval_sec=cfg.csv_log_interval_sec,
+                flush_interval_sec=cfg.csv_flush_interval_sec,
+                source_type=source_type,
+            )
+            if enable_log
+            else None
+        )
         landmarker = MediaPipeFaceLandmarker(cfg)
 
         if session_logger is not None:
-            session_logger.write_metadata(str(source), cfg.to_dict(), None)
+            session_logger.write_metadata(
+                str(source), cfg.to_dict(), None, extra_meta=_build_session_extra_meta()
+            )
 
         while True:
             if max_frames is not None and frames_processed >= max_frames:
                 break
 
+            t_frame_start = time.perf_counter()
             packet = video.read()
+            t_after_read = time.perf_counter()
             if packet is None:
                 app_logger.info("End of video stream or frame read failed.")
                 break
+            _record_timing("capture_ms", (t_after_read - t_frame_start) * 1000.0)
 
             now_perf = time.perf_counter()
             frame_times.append(now_perf)
@@ -159,14 +254,19 @@ def run_baseline_monitor(
                 std_thresh=cfg.black_frame_std_thresh,
             )
 
-            # Always run MediaPipe on unflipped frame for consistent anatomical landmarks
+            # Always run MediaPipe and Eye ROI extraction on RAW unflipped frame
+            t_mp0 = time.perf_counter()
             face_obs = landmarker.detect_video_frame(frame, packet.timestamp_ms)
+            t_mp1 = time.perf_counter()
+            _record_timing("mediapipe_ms", (t_mp1 - t_mp0) * 1000.0)
 
             ear_l = ear_r = mar = None
             head_pose = None
             left_contour = right_contour = None
+            dual_roi: DualEyeROIResult | None = None
+            svm_out: DualEyeSVMOutput | None = None
 
-            if face_obs.has_face and face_obs.landmarks is not None:
+            if face_obs.has_face and face_obs.landmarks is not None and not black_frame:
                 faces_detected += 1
                 lm = face_obs.landmarks
                 ear_l = eye_aspect_ratio(lm, LEFT_EYE_IDX, w, h)
@@ -180,6 +280,19 @@ def run_baseline_monitor(
                 if show_contours and not headless:
                     left_contour = extract_eye_contour_pixels(lm, LEFT_EYE_CONTOUR_IDX, w, h)
                     right_contour = extract_eye_contour_pixels(lm, RIGHT_EYE_CONTOUR_IDX, w, h)
+
+                if active_svm is not None:
+                    dual_roi = extract_dual_eye_rois(frame, lm, config=roi_cfg)
+                    svm_out = active_svm.predict_from_rois(dual_roi)
+                    svm_frames_classified += 1
+                    if svm_out.aggregate_label == "UNKNOWN":
+                        svm_unknown_frames += 1
+                    _record_timing("roi_extract_ms", svm_out.roi_extract_ms)
+                    _record_timing("eye_preprocess_ms", svm_out.preprocess_ms)
+                    _record_timing("hog_extract_ms", svm_out.hog_ms)
+                    _record_timing("svm_predict_ms", svm_out.svm_ms)
+                elif debug_roi and not headless:
+                    dual_roi = extract_dual_eye_rois(frame, lm, config=roi_cfg)
 
             # Adaptive calibration phase (do NOT accumulate eye-closure duration while calibrating)
             cal_progress: float | None = None
@@ -208,18 +321,43 @@ def run_baseline_monitor(
                     app_logger.info("Calibration complete: %s", finished_profile.status_message)
                     if session_logger is not None:
                         session_logger.write_metadata(
-                            str(source), cfg.to_dict(), calibration_profile
+                            str(source),
+                            cfg.to_dict(),
+                            calibration_profile,
+                            extra_meta=_build_session_extra_meta(),
                         )
 
             pitch = head_pose[0] if head_pose is not None else None
             yaw = head_pose[1] if head_pose is not None else None
             roll = head_pose[2] if head_pose is not None else None
 
+            svm_left_label = svm_out.left.label if svm_out is not None else ""
+            svm_right_label = svm_out.right.label if svm_out is not None else ""
+            svm_left_margin = svm_out.left.decision_margin if svm_out is not None else None
+            svm_right_margin = svm_out.right.decision_margin if svm_out is not None else None
+            svm_agg_label = svm_out.aggregate_label if svm_out is not None else ("UNKNOWN" if active_svm is not None else "")
+            svm_agg_margin = svm_out.aggregate_margin if svm_out is not None else None
+            svm_agg_reason = svm_out.aggregation_reason if svm_out is not None else ("NO_FACE" if active_svm is not None else "")
+            roi_q_l = svm_out.left.quality_status if svm_out is not None else ""
+            roi_q_r = svm_out.right.quality_status if svm_out is not None else ""
+            roi_r_l = svm_out.left.reason_code if svm_out is not None else ""
+            roi_r_r = svm_out.right.reason_code if svm_out is not None else ""
+            svm_infer_ms = svm_out.total_inference_ms if svm_out is not None else None
+
+            t_temp0 = time.perf_counter()
             if calibrating_now:
                 ear_avg = (
                     0.5 * (ear_l + ear_r)
                     if (ear_l is not None and ear_r is not None)
                     else None
+                )
+                ear_eye_now = (
+                    "OPEN"
+                    if (ear_avg is not None and ear_avg >= analyzer.ear_threshold)
+                    else ("CLOSED" if ear_avg is not None else "UNKNOWN")
+                )
+                active_eye_now = (
+                    svm_agg_label if (active_mode == "svm" and svm_agg_label in ("OPEN", "CLOSED", "UNKNOWN")) else ear_eye_now
                 )
                 snapshot = DriverStateSnapshot(
                     timestamp_sec=packet.timestamp_sec,
@@ -229,7 +367,7 @@ def run_baseline_monitor(
                         if (face_obs.has_face and not black_frame)
                         else ("CAMERA_BLACK_FRAME" if black_frame else "TRACKING_LOST")
                     ),
-                    eye_state="OPEN" if (ear_avg is not None and ear_avg >= analyzer.ear_threshold) else ("CLOSED" if ear_avg is not None else "UNKNOWN"),
+                    eye_state=active_eye_now,
                     drowsiness_state="NORMAL",
                     head_state="EXPERIMENTAL_DISABLED" if not cfg.enable_head_pose_warning else "NORMAL",
                     alert_level=0,
@@ -249,6 +387,20 @@ def run_baseline_monitor(
                     event="",
                     stable_open_sec=0.0,
                     episode_count=analyzer._episode_count,
+                    active_mode=active_mode,
+                    ear_eye_state=ear_eye_now,
+                    svm_left_label=svm_left_label,
+                    svm_right_label=svm_right_label,
+                    svm_left_margin=svm_left_margin,
+                    svm_right_margin=svm_right_margin,
+                    svm_agg_label=svm_agg_label,
+                    svm_agg_margin=svm_agg_margin,
+                    svm_agg_reason=svm_agg_reason,
+                    roi_quality_left=roi_q_l,
+                    roi_quality_right=roi_q_r,
+                    roi_reason_left=roi_r_l,
+                    roi_reason_right=roi_r_r,
+                    svm_infer_ms=svm_infer_ms,
                 )
                 alerter.clear()
             else:
@@ -262,6 +414,24 @@ def run_baseline_monitor(
                     yaw_deg=yaw,
                     roll_deg=roll,
                     is_black_frame=black_frame,
+                    svm_decision_score=svm_agg_margin,
+                    svm_eye_label=(
+                        1 if svm_agg_label == "CLOSED" else (0 if svm_agg_label == "OPEN" else None)
+                    ),
+                    active_mode=active_mode,
+                    external_eye_state=svm_agg_label if active_mode == "svm" else None,
+                    svm_left_label=svm_left_label,
+                    svm_right_label=svm_right_label,
+                    svm_left_margin=svm_left_margin,
+                    svm_right_margin=svm_right_margin,
+                    svm_agg_label=svm_agg_label,
+                    svm_agg_margin=svm_agg_margin,
+                    svm_agg_reason=svm_agg_reason,
+                    roi_quality_left=roi_q_l,
+                    roi_quality_right=roi_q_r,
+                    roi_reason_left=roi_r_l,
+                    roi_reason_right=roi_r_r,
+                    svm_infer_ms=svm_infer_ms,
                 )
                 snapshot = analyzer.update(metrics_in)
 
@@ -281,19 +451,28 @@ def run_baseline_monitor(
                     alerter.trigger(snapshot.alert_level)
                 else:
                     alerter.clear()
+            t_temp1 = time.perf_counter()
+            _record_timing("temporal_ms", (t_temp1 - t_temp0) * 1000.0)
 
             if session_logger is not None:
-                session_logger.log_snapshot(snapshot, packet.timestamp_ms, fps)
+                session_logger.log_snapshot(
+                    snapshot,
+                    packet.timestamp_ms,
+                    fps,
+                    frame_index=frames_processed,
+                )
 
             frames_processed += 1
 
+            t_hud0 = time.perf_counter()
             if not headless:
                 if not window_initialized:
                     cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
                     cv2.resizeWindow(WINDOW_NAME, w, h)
                     window_initialized = True
 
-                display = frame
+                # Copy raw frame so contours/HUD never mutate raw camera buffer
+                display = frame.copy()
                 if show_contours:
                     draw_eye_contours(display, left_contour, right_contour, snapshot.eye_state)
                 if video.is_live and cfg.mirror_webcam:
@@ -312,6 +491,10 @@ def run_baseline_monitor(
                         else None
                     ),
                     calibration_info=cal_info,
+                    compare_mode=compare_mode,
+                    debug_roi=debug_roi,
+                    dual_roi=dual_roi,
+                    svm_output=svm_out,
                 )
 
                 rendered = display
@@ -323,6 +506,10 @@ def run_baseline_monitor(
                     rendered = display
 
                 cv2.imshow(WINDOW_NAME, rendered)
+                t_hud1 = time.perf_counter()
+                _record_timing("hud_ms", (t_hud1 - t_hud0) * 1000.0)
+                _record_timing("end_to_end_ms", (t_hud1 - t_frame_start) * 1000.0)
+
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q") or key == 27:
                     break
@@ -341,8 +528,8 @@ def run_baseline_monitor(
                 elif key in (ord("f"), ord("F")):
                     is_fullscreen = not is_fullscreen
                     try:
-                        mode = cv2.WINDOW_FULLSCREEN if is_fullscreen else cv2.WINDOW_NORMAL
-                        cv2.setWindowProperty(WINDOW_NAME, cv2.WND_PROP_FULLSCREEN, mode)
+                        win_mode = cv2.WINDOW_FULLSCREEN if is_fullscreen else cv2.WINDOW_NORMAL
+                        cv2.setWindowProperty(WINDOW_NAME, cv2.WND_PROP_FULLSCREEN, win_mode)
                     except Exception as exc:
                         app_logger.warning("Fullscreen toggle not supported by backend: %s", exc)
 
@@ -351,12 +538,19 @@ def run_baseline_monitor(
                         break
                 except Exception:
                     pass
+            else:
+                _record_timing("end_to_end_ms", (time.perf_counter() - t_frame_start) * 1000.0)
 
         # If calibration did not finish before short stream ended, finalize safely
         if calibrator is not None and not calibrator.is_finished:
             calibration_profile = calibrator.finalize()
             if session_logger is not None:
-                session_logger.write_metadata(str(source), cfg.to_dict(), calibration_profile)
+                session_logger.write_metadata(
+                    str(source),
+                    cfg.to_dict(),
+                    calibration_profile,
+                    extra_meta=_build_session_extra_meta(),
+                )
 
         return RunSummary(
             frames_processed=frames_processed,
@@ -369,6 +563,12 @@ def run_baseline_monitor(
             calibration=calibration_profile,
             audio_backend=alerter.backend_name,
             episode_count=snapshot.episode_count if frames_processed > 0 else 0,
+            active_mode=active_mode,
+            compare_mode=bool(compare_mode),
+            svm_model_loaded=active_svm is not None,
+            svm_model_sha256=active_svm.model_sha256 if active_svm is not None else "",
+            svm_frames_classified=svm_frames_classified,
+            svm_unknown_frames=svm_unknown_frames,
         )
     except Exception:
         app_logger.exception(

@@ -81,12 +81,19 @@ def close_runtime_logger(app_logger: logging.Logger | None = None) -> None:
 class SessionLogger:
     """Buffered CSV session logger with periodic flush and metadata JSON sidecar."""
 
+    SCHEMA_VERSION: str = "dms_ml_03_v1"
+
     HEADERS: list[str] = [
+        "session_id",
+        "source_type",
         "timestamp",
         "elapsed_sec",
+        "frame_index",
         "source_ts_ms",
+        "active_mode",
         "tracking_status",
         "eye_state",
+        "ear_eye_state",
         "drowsiness_state",
         "head_state",
         "alert_level",
@@ -94,6 +101,17 @@ class SessionLogger:
         "ear_right",
         "ear_avg",
         "ear_threshold",
+        "svm_left_label",
+        "svm_right_label",
+        "svm_left_margin",
+        "svm_right_margin",
+        "roi_quality_left",
+        "roi_quality_right",
+        "roi_reason_left",
+        "roi_reason_right",
+        "svm_agg_label",
+        "svm_agg_margin",
+        "svm_agg_reason",
         "mar",
         "rel_pitch_deg",
         "rel_yaw_deg",
@@ -105,6 +123,7 @@ class SessionLogger:
         "blink_count",
         "episode_count",
         "fps",
+        "svm_infer_ms",
         "event",
     ]
 
@@ -115,16 +134,19 @@ class SessionLogger:
         flush_interval_sec: float = 2.0,
         session_prefix: str = "session",
         clock: Callable[[], float] = time.monotonic,
+        source_type: str = "unknown",
     ) -> None:
         self.log_dir = Path(log_dir)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.log_interval_sec = max(0.0, float(log_interval_sec))
         self.flush_interval_sec = max(0.1, float(flush_interval_sec))
         self._clock = clock
+        self.source_type = str(source_type)
 
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        self.filepath = self.log_dir / f"{session_prefix}_{ts}.csv"
-        self.metadata_path = self.log_dir / f"{session_prefix}_{ts}.meta.json"
+        self.session_id = f"{session_prefix}_{ts}"
+        self.filepath = self.log_dir / f"{self.session_id}.csv"
+        self.metadata_path = self.log_dir / f"{self.session_id}.meta.json"
 
         self._file = self.filepath.open("w", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(self._file, fieldnames=self.HEADERS)
@@ -149,15 +171,21 @@ class SessionLogger:
         source_desc: str,
         config_dict: dict[str, Any],
         calibration: CalibrationProfile | None = None,
+        extra_meta: dict[str, Any] | None = None,
     ) -> None:
-        """Persist session configuration and calibration profile for reproducible evaluation."""
-        payload = {
+        """Persist session configuration, model hash/fingerprints, and calibration profile."""
+        payload: dict[str, Any] = {
+            "schema_version": self.SCHEMA_VERSION,
+            "session_id": self.session_id,
+            "source_type": self.source_type,
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "csv_path": str(self.filepath),
             "source": source_desc,
             "config": config_dict,
             "calibration": asdict(calibration) if calibration is not None else None,
         }
+        if extra_meta:
+            payload.update(extra_meta)
         with self.metadata_path.open("w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
 
@@ -167,6 +195,7 @@ class SessionLogger:
         source_ts_ms: int,
         fps: float,
         force: bool = False,
+        frame_index: int = 0,
     ) -> bool:
         """Log snapshot if interval elapsed, state changed, event occurred, or forced."""
         if self._closed:
@@ -185,6 +214,7 @@ class SessionLogger:
             "eye_recovery_confirmed",
             "camera_black_frame",
             "tracking_lost",
+            "eye_state_unknown",
         )
         interval_due = (snapshot.timestamp_sec - self._last_log_ts) >= self.log_interval_sec
 
@@ -192,11 +222,16 @@ class SessionLogger:
             return False
 
         row = {
+            "session_id": self.session_id,
+            "source_type": self.source_type,
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
             "elapsed_sec": f"{snapshot.timestamp_sec:.3f}",
+            "frame_index": int(frame_index),
             "source_ts_ms": int(source_ts_ms),
+            "active_mode": snapshot.active_mode,
             "tracking_status": snapshot.tracking_status,
             "eye_state": snapshot.eye_state,
+            "ear_eye_state": snapshot.ear_eye_state,
             "drowsiness_state": snapshot.drowsiness_state,
             "head_state": snapshot.head_state,
             "alert_level": snapshot.alert_level,
@@ -204,6 +239,17 @@ class SessionLogger:
             "ear_right": self._fmt(snapshot.ear_right, 4),
             "ear_avg": self._fmt(snapshot.ear_avg, 4),
             "ear_threshold": f"{snapshot.ear_threshold:.4f}",
+            "svm_left_label": snapshot.svm_left_label,
+            "svm_right_label": snapshot.svm_right_label,
+            "svm_left_margin": self._fmt(snapshot.svm_left_margin, 4),
+            "svm_right_margin": self._fmt(snapshot.svm_right_margin, 4),
+            "roi_quality_left": snapshot.roi_quality_left,
+            "roi_quality_right": snapshot.roi_quality_right,
+            "roi_reason_left": snapshot.roi_reason_left,
+            "roi_reason_right": snapshot.roi_reason_right,
+            "svm_agg_label": snapshot.svm_agg_label,
+            "svm_agg_margin": self._fmt(snapshot.svm_agg_margin, 4),
+            "svm_agg_reason": snapshot.svm_agg_reason,
             "mar": self._fmt(snapshot.mar, 4),
             "rel_pitch_deg": self._fmt(snapshot.rel_pitch_deg, 2),
             "rel_yaw_deg": self._fmt(snapshot.rel_yaw_deg, 2),
@@ -215,6 +261,7 @@ class SessionLogger:
             "blink_count": snapshot.blink_count,
             "episode_count": snapshot.episode_count,
             "fps": f"{fps:.2f}",
+            "svm_infer_ms": self._fmt(snapshot.svm_infer_ms, 3),
             "event": snapshot.event,
         }
         self._writer.writerow(row)

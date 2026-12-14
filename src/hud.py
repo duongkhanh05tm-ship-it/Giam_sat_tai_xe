@@ -18,6 +18,8 @@ import cv2
 import numpy as np
 
 from src.calibration import CalibrationProgressInfo
+from src.eye_roi import DualEyeROIResult
+from src.svm_eye_classifier import DualEyeSVMOutput
 from src.temporal_detector import DriverStateSnapshot
 
 
@@ -142,6 +144,60 @@ def draw_eye_contours(
         cv2.polylines(img, [right_contour], True, color, 1, cv2.LINE_AA)
 
 
+def _eye_state_color(state: str) -> tuple[int, int, int]:
+    if state == "CLOSED":
+        return COLOR_DANGER
+    if state == "OPEN":
+        return COLOR_OK
+    return COLOR_MUTED
+
+
+def draw_debug_roi_inset(
+    img: np.ndarray,
+    dual_roi: DualEyeROIResult | None,
+    svm_output: DualEyeSVMOutput | None = None,
+    thumb_size: int = 76,
+) -> None:
+    """Render optional anatomical L/R eye ROI diagnostic thumbnails in top-right (never saves files)."""
+    if dual_roi is None:
+        return
+    h, w = img.shape[:2]
+    pad = 8
+    box_w = thumb_size * 2 + pad * 3
+    box_h = thumb_size + 36
+    x0 = max(205, w - box_w - 8)
+    y0 = 60
+    if x0 + box_w > w or y0 + box_h > h - 50:
+        return
+
+    draw_filled_rect(img, x0, y0, x0 + box_w, y0 + box_h, (18, 18, 18), alpha=0.80)
+    cv2.putText(img, "DEBUG EYE ROIs (Anat.)", (x0 + 6, y0 + 13), FONT, 0.36, (210, 210, 210), 1)
+
+    items = [
+        ("L", dual_roi.left, svm_output.left if svm_output is not None else None, x0 + pad),
+        ("R", dual_roi.right, svm_output.right if svm_output is not None else None, x0 + pad * 2 + thumb_size),
+    ]
+    for tag, roi_res, svm_eye, tx in items:
+        ty = y0 + 18
+        if roi_res.roi_bgr is not None and roi_res.roi_bgr.size > 0:
+            thumb = cv2.resize(roi_res.roi_bgr, (thumb_size, thumb_size), interpolation=cv2.INTER_AREA)
+            img[ty : ty + thumb_size, tx : tx + thumb_size] = thumb
+        else:
+            cv2.rectangle(img, (tx, ty), (tx + thumb_size, ty + thumb_size), (35, 35, 35), -1)
+            cv2.putText(img, "INVALID", (tx + 8, ty + thumb_size // 2), FONT, 0.38, COLOR_WARN, 1)
+
+        border_col = COLOR_OK if roi_res.roi_valid else COLOR_WARN
+        if svm_eye is not None and svm_eye.roi_valid:
+            border_col = _eye_state_color(svm_eye.label)
+        cv2.rectangle(img, (tx, ty), (tx + thumb_size, ty + thumb_size), border_col, 1)
+
+        if svm_eye is not None and svm_eye.decision_margin is not None:
+            caption = f"{tag}:{svm_eye.label[0]} ({svm_eye.decision_margin:+.2f})"
+        else:
+            caption = f"{tag}:{roi_res.reason_code[:9]}"
+        cv2.putText(img, caption, (tx, ty + thumb_size + 12), FONT, 0.34, COLOR_WHITE, 1)
+
+
 def draw_hud(
     img: np.ndarray,
     snapshot: DriverStateSnapshot,
@@ -151,15 +207,19 @@ def draw_hud(
     calibrated: bool = False,
     calibration_status: str | None = None,
     calibration_info: CalibrationProgressInfo | None = None,
+    compare_mode: bool = False,
+    debug_roi: bool = False,
+    dual_roi: DualEyeROIResult | None = None,
+    svm_output: DualEyeSVMOutput | None = None,
 ) -> None:
-    """Render decoupled baseline monitoring HUD in place."""
+    """Render decoupled baseline & diagnostic SVM monitoring HUD in place."""
     h, w = img.shape[:2]
 
     # Top banner
     banner_h = 54
     draw_filled_rect(img, 0, 0, w, banner_h, (20, 20, 20), alpha=0.75)
 
-    # Top-left: FPS & Tracking status (independent branch R01)
+    # Top-left: Mode, Tracking status, FPS, Blinks, Episodes, Alert level
     trk_col = (
         COLOR_OK
         if snapshot.tracking_status == "TRACKING_OK"
@@ -167,33 +227,41 @@ def draw_hud(
         if snapshot.tracking_status == "CAMERA_BLACK_FRAME"
         else COLOR_MUTED
     )
-    cv2.putText(img, f"TRACKING: {snapshot.tracking_status}", (10, 20), FONT, 0.48, trk_col, 1)
+    mode_tag = snapshot.active_mode.upper()
+    if compare_mode:
+        other = "SVM" if snapshot.active_mode == "ear" else "EAR"
+        mode_tag = f"{mode_tag}[+{other}]"
     cv2.putText(
         img,
-        f"FPS: {fps:.1f} | Blinks: {snapshot.blink_count} | Ep: {snapshot.episode_count}",
+        f"MODE:{mode_tag} | TRK:{snapshot.tracking_status}",
+        (10, 20),
+        FONT,
+        0.44,
+        trk_col,
+        1,
+    )
+    cv2.putText(
+        img,
+        f"FPS:{fps:.1f} | Blinks:{snapshot.blink_count} | Ep:{snapshot.episode_count} | L{snapshot.alert_level}",
         (10, 42),
         FONT,
-        0.46,
+        0.44,
         (200, 200, 200),
         1,
     )
 
-    # Top-right: Eye & Head independent statuses (R01)
-    eye_col = (
-        COLOR_DANGER if snapshot.eye_state == "CLOSED"
-        else COLOR_OK if snapshot.eye_state == "OPEN"
-        else COLOR_MUTED
-    )
-    cv2.putText(img, f"EYE: {snapshot.eye_state}", (w - 235, 20), FONT, 0.50, eye_col, 1)
+    # Top-right: Active Eye & Head independent statuses (R01)
+    eye_col = _eye_state_color(snapshot.eye_state)
+    cv2.putText(img, f"EYE({snapshot.active_mode.upper()}): {snapshot.eye_state}", (w - 235, 20), FONT, 0.46, eye_col, 1)
     head_label = "OFF(EXP)" if snapshot.head_state == "EXPERIMENTAL_DISABLED" else snapshot.head_state
     head_col = COLOR_WARN if snapshot.head_state == "DISTRACTION_WARNING" else (180, 180, 180)
-    cv2.putText(img, f"HEAD: {head_label}", (w - 235, 42), FONT, 0.45, head_col, 1)
+    cv2.putText(img, f"HEAD: {head_label}", (w - 235, 42), FONT, 0.44, head_col, 1)
 
     # Left sidebar
-    sb_w = 195
+    sb_w = 202
     draw_filled_rect(img, 0, banner_h, sb_w, h, (18, 18, 18), alpha=0.65)
-    sb_x = 12
-    y0 = banner_h + 22
+    sb_x = 10
+    y0 = banner_h + 18
 
     if calibration_status == "FAILED":
         cal_tag = "CAL:FAIL->DEF"
@@ -204,41 +272,75 @@ def draw_hud(
     else:
         cal_tag = "DEFAULT(EXP)"
         cal_col = (190, 210, 230)
-    cv2.putText(img, f"EAR ({cal_tag})", (sb_x, y0), FONT, 0.42, cal_col, 1)
+    cv2.putText(img, f"EAR:{snapshot.ear_eye_state} ({cal_tag})", (sb_x, y0), FONT, 0.39, cal_col, 1)
     draw_metric_bar(
-        img, sb_x, y0 + 18, "L-EAR", snapshot.ear_left,
+        img, sb_x, y0 + 16, "L-EAR", snapshot.ear_left,
         0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
     )
     draw_metric_bar(
-        img, sb_x, y0 + 52, "R-EAR", snapshot.ear_right,
+        img, sb_x, y0 + 48, "R-EAR", snapshot.ear_right,
         0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
     )
     draw_metric_bar(
-        img, sb_x, y0 + 86, "AVG-EAR", snapshot.ear_avg,
+        img, sb_x, y0 + 80, "AVG-EAR", snapshot.ear_avg,
         0.0, 0.45, snapshot.ear_threshold, higher_is_bad=False,
     )
     draw_metric_bar(
-        img, sb_x, y0 + 124, "MAR", snapshot.mar,
+        img, sb_x, y0 + 114, "MAR", snapshot.mar,
         0.0, 1.20, mar_threshold, higher_is_bad=True,
     )
 
+    cur_y = y0 + 148
     cv2.putText(
         img,
         f"Closed(obs): {snapshot.observed_closed_sec:.2f}s",
-        (sb_x, y0 + 162), FONT, 0.42, (220, 220, 220), 1,
+        (sb_x, cur_y), FONT, 0.40, (220, 220, 220), 1,
     )
+    cur_y += 18
     cv2.putText(
         img,
         f"Evidence:    {snapshot.closure_evidence_sec:.2f}s",
-        (sb_x, y0 + 182), FONT, 0.42, (220, 220, 220), 1,
+        (sb_x, cur_y), FONT, 0.40, (220, 220, 220), 1,
     )
 
-    if snapshot.rel_pitch_deg is not None and snapshot.rel_yaw_deg is not None:
+    # Diagnostic SVM block (shown when SVM mode or comparison mode is active; raw margins, NEVER %)
+    show_svm = (snapshot.active_mode == "svm") or compare_mode or bool(snapshot.svm_agg_label)
+    if show_svm:
+        cur_y += 22
+        agg_lbl = snapshot.svm_agg_label or "UNKNOWN"
         cv2.putText(
             img,
-            f"dP:{snapshot.rel_pitch_deg:+.0f} dY:{snapshot.rel_yaw_deg:+.0f}",
-            (sb_x, y0 + 206), FONT, 0.42, (180, 180, 180), 1,
+            f"SVM-AGG: {agg_lbl}",
+            (sb_x, cur_y),
+            FONT,
+            0.42,
+            _eye_state_color(agg_lbl),
+            1,
         )
+        cur_y += 17
+        lm_str = f"{snapshot.svm_left_margin:+.2f}" if snapshot.svm_left_margin is not None else "N/A"
+        rm_str = f"{snapshot.svm_right_margin:+.2f}" if snapshot.svm_right_margin is not None else "N/A"
+        sl_lbl = snapshot.svm_left_label or "UNK"
+        sr_lbl = snapshot.svm_right_label or "UNK"
+        cv2.putText(img, f"SVM-L:{sl_lbl[:4]} m={lm_str}", (sb_x, cur_y), FONT, 0.38, (215, 215, 215), 1)
+        cur_y += 16
+        cv2.putText(img, f"SVM-R:{sr_lbl[:4]} m={rm_str}", (sb_x, cur_y), FONT, 0.38, (215, 215, 215), 1)
+        cur_y += 16
+        ql = snapshot.roi_quality_left or snapshot.roi_reason_left or "-"
+        qr = snapshot.roi_quality_right or snapshot.roi_reason_right or "-"
+        cv2.putText(img, f"ROI-Q: {ql[:8]}/{qr[:8]}", (sb_x, cur_y), FONT, 0.36, (185, 200, 210), 1)
+
+    if snapshot.rel_pitch_deg is not None and snapshot.rel_yaw_deg is not None:
+        cur_y += 20
+        if cur_y < h - 55:
+            cv2.putText(
+                img,
+                f"dP:{snapshot.rel_pitch_deg:+.0f} dY:{snapshot.rel_yaw_deg:+.0f}",
+                (sb_x, cur_y), FONT, 0.40, (180, 180, 180), 1,
+            )
+
+    if debug_roi and dual_roi is not None:
+        draw_debug_roi_inset(img, dual_roi, svm_output)
 
     # Calibration banner if active or if requested calibration fell back to default
     if calibration_info is not None and calibration_info.phase != "DONE":

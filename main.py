@@ -43,6 +43,34 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override path to MediaPipe face_landmarker.task model",
     )
     parser.add_argument(
+        "--mode",
+        choices=("ear", "svm"),
+        default="ear",
+        help="Active eye-state detection mode controlling alerts: 'ear' (baseline) or 'svm' (frozen HOG+LinearSVC)",
+    )
+    parser.add_argument(
+        "--compare",
+        "--shadow-svm",
+        dest="compare",
+        action="store_true",
+        help="Compute and log BOTH EAR and SVM on the same frame while only active --mode drives alerts",
+    )
+    parser.add_argument(
+        "--svm-model",
+        default=None,
+        help="Override path to frozen eye_state_svm.joblib model",
+    )
+    parser.add_argument(
+        "--svm-metadata",
+        default=None,
+        help="Override path to frozen eye_state_svm.metadata.json",
+    )
+    parser.add_argument(
+        "--debug-roi",
+        action="store_true",
+        help="Show optional anatomical left/right Eye ROI debug inset in HUD (disabled by default; never saves images)",
+    )
+    parser.add_argument(
         "--ear",
         type=float,
         default=None,
@@ -91,6 +119,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.model is not None:
         config.model_path = args.model
+    if args.svm_model is not None:
+        config.svm_model_path = args.svm_model
+    if args.svm_metadata is not None:
+        config.svm_metadata_path = args.svm_metadata
+    config.detection_mode = args.mode
     if args.ear is not None:
         config.ear_threshold_default = args.ear
     if args.no_audio:
@@ -107,6 +140,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             enable_log=not args.no_log,
             headless=args.headless,
             max_frames=args.max_frames,
+            mode=args.mode,
+            compare_mode=args.compare,
+            debug_roi=args.debug_roi,
         )
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
@@ -114,10 +150,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     print("=" * 52)
-    print("  GIAM_SAT_TAI_XE BASELINE SESSION SUMMARY")
+    print("  GIAM_SAT_TAI_XE MONITOR SESSION SUMMARY")
     print("=" * 52)
+    print(f"  Active mode               : {summary.active_mode.upper()} (compare={summary.compare_mode})")
     print(f"  Frames processed          : {summary.frames_processed}")
     print(f"  Faces detected            : {summary.faces_detected}")
+    if summary.svm_model_loaded:
+        print(f"  SVM model SHA-256         : {summary.svm_model_sha256[:16]}...")
+        print(f"  SVM classified / UNKNOWN  : {summary.svm_frames_classified} / {summary.svm_unknown_frames}")
     print(f"  Blink count (est.)        : {summary.blink_count}")
     print(f"  Alert episodes            : {summary.episode_count}")
     print(f"  PROLONGED_EYE_CLOSURE ev. : {summary.prolonged_closure_events}")

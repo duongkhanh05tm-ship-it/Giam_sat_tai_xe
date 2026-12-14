@@ -54,7 +54,7 @@ Chạy trực tiếp trên toàn bộ **`84,827`** ảnh hợp lệ của 3 tậ
 
 ## 3. Thực nghiệm Phân giai đoạn trên Train & Validation (`artifacts/ml/candidate_results.csv`)
 
-Toàn bộ **17 cấu hình** được huấn luyện trên **đầy đủ `59,506` ảnh Train (24 subjects)** và đánh giá trên **đầy đủ `12,654` ảnh Validation (8 subjects)**, dùng `LinearSVC(loss='squared_hinge', penalty='l2', dual='auto', tol=1e-4, max_iter=5000, class_weight=None, random_state=42)`. Tập Test hoàn toàn không được đọc trong suốt quá trình này.
+Toàn bộ **17 cấu hình** được huấn luyện trên **đầy đủ `59,506` ảnh Train (24 subjects)** và đánh giá trên **đầy đủ `12,654` ảnh Validation (8 subjects)**, dùng `LinearSVC(loss='squared_hinge', penalty='l2', dual='auto', tol=1e-4, max_iter=5000, class_weight=None, random_state=42)`. *(Lưu ý tách biệt dữ liệu: tập Test chỉ được đọc ở bước Data Integrity Gate trước huấn luyện để xác minh toàn vẹn manifest/decoded-pixel, và **tuyệt đối không được dùng** để trích xuất chọn lọc, fit mô hình, chọn siêu tham số hay chọn ngưỡng quyết định.)*
 
 | Stage | Candidate ID | Size / Norm / HOG | Dim | Scaler | `C` | Conv (iter) | Val Macro F1 | Val BalAcc | CLOSED Rec | CLOSED Prec | Fit (s) | 1-eye (ms) |
 |---|---|---|---:|---|---:|---|---:|---:|---:|---:|---:|---:|
@@ -77,11 +77,11 @@ Toàn bộ **17 cấu hình** được huấn luyện trên **đầy đủ `59,5
 | C | `C2_B5_..._C10p0` | 48×48 / `minmax` / o=9 ppc=8 | 900 | No | 10.0 | Yes (14) | 0.9087 | 0.9090 | 0.8936 | 0.9248 | 20.81 | 1.263 |
 
 ### Nhận xét chọn mô hình & Model Freeze Gate (`artifacts/ml/model_freeze.json`)
-- **Phân tích các yếu tố:**
-  - Kích thước `32×32` (`0.8239`) làm mất chi tiết mí mắt/đồng tử; ngược lại `64×64` (`0.8935`) và `ppc=6×6` (`0.8869`, `1,764` chiều) dễ học quá khớp đặc trưng chủ thể hơn `48×48, ppc=8×8`.
-  - `CLAHE` làm giảm Val Macro F1 còn `0.8832` vì khuếch đại nhiễu nền trên ảnh hồng ngoại.
-  - `per_image_minmax` cho kết quả gần như đồng nhất với `raw_0_1` (`0.9088`) do chuẩn hóa khối `L2-Hys` của HOG đã bất biến theo hệ số tuyến tính cường độ sáng.
-  - Cấu hình `48×48, ppc=8×8, orientations=8` (`800` chiều) kết hợp `StandardScaler` (chỉ fit trên Train trong `Pipeline`) và điều chuẩn mạnh hơn `LinearSVC(C=0.01)` đạt **Validation Macro F1 cao nhất = `0.910621`**, hội tụ sạch sau `11` vòng lặp (`0` cảnh báo).
+- **Phân tích các yếu tố (và các giả thuyết kỹ thuật cần kiểm chứng thêm):**
+  - Kích thước `32×32` (`0.8239`) giảm mạnh hiệu năng so với `48×48` (`0.9088`), gợi ý mất chi tiết biên vùng mí mắt/đồng tử. Ngược lại, `64×64` (`0.8935`) và `ppc=6×6` (`0.8869`, `1,764` chiều) đều thấp hơn `48×48, ppc=8×8` trên Validation — **giả thuyết** là không gian đặc trưng chiều cao hơn (`1,764` vs `800–900`) làm mô hình tuyến tính dễ khớp quá mức với đặc trưng riêng của từng chủ thể trong tập Train hơn khi tổng quát hóa sang chủ thể mới.
+  - `CLAHE` làm giảm Val Macro F1 còn `0.8832` so với `raw_0_1` (`0.9088`) — **giả thuyết** là cân bằng biểu đồ cục bộ đã khuếch đại nhiễu nền/texture phụ trên ảnh hồng ngoại vốn đã có độ tương phản đồng tử rõ.
+  - `per_image_minmax` cho kết quả gần như đồng nhất với `raw_0_1` (`0.9088`), phù hợp với tính chất chuẩn hóa khối `L2-Hys` của HOG (bất biến theo hệ số tỷ lệ cường độ dương).
+  - Cấu hình `48×48, ppc=8×8, orientations=8` (`800` chiều) kết hợp `StandardScaler` (chỉ fit trên Train trong `Pipeline`) và `LinearSVC(C=0.01)` đạt **Validation Macro F1 cao nhất = `0.910621`**, hội tụ sạch sau `11` vòng lặp (`0` cảnh báo).
 - **Xác minh chiều dấu `decision_function` & Ngưỡng quyết định:**
   - `classes_ = [0, 1]` (`0=OPEN`, `1=CLOSED`), giá trị trung bình margin trên Validation là âm cho `OPEN` và dương cho `CLOSED` (chiều dương → `CLOSED`, không phải xác suất hiệu chuẩn).
   - Quét ngưỡng trên Validation cho thấy ngưỡng tốt nhất (`-0.1`) chỉ tăng Macro F1 thêm `+0.000612` (< ngưỡng tối thiểu `0.003`), nên giữ nguyên ngưỡng biên quyết định mặc định **`0.0`**.
@@ -143,8 +143,8 @@ Toàn bộ **17 cấu hình** được huấn luyện trên **đầy đủ `59,5
 | **Cảm biến (`sensor_id`)** | `02` (IDS) | `1,097` (`1,080 / 17`) | `0.8195` | `0.4998` | `0.6471` | `0.0542` | `0.8644` |
 | **Cảm biến (`sensor_id`)** | `03` (Aptina) | `1,643` (`1,570 / 73`) | **`0.9860`** | **`0.9159`** | `0.8219` | `0.8571` | `0.9937` |
 
-- **Phát hiện khoa học cốt lõi:** Trên tập ảnh không đeo kính (`n = 9,229`), mô hình đạt **`91.86%` Accuracy** và **`93.36%` CLOSED Recall** (`ROC-AUC = 0.9745`), rất sát kết quả Validation. Ngược lại, khi xuất hiện **kính kèm phản xạ mạnh (`reflection=2`)** (tập trung ở chủ thể `s0012` vốn chiếm `68.9%` tập Test), `CLOSED Recall` giảm mạnh còn `49.02%` (`1,106 / 1,335` tổng số FN của toàn bộ tập Test rơi vào nhóm đeo kính) vì đốm lóa trên mắt kính tạo gradient biên mạnh khiến HOG+LinearSVC nhầm là mắt đang mở.
-- **Hệ quả thiết kế cho `DMS-ML-03`:** Kết quả này là bằng chứng thực nghiệm trực tiếp chống lại việc dùng luật **AND cứng** (`EAR < thr AND SVM == CLOSED`), vì luật AND sẽ bỏ sót phần lớn các sự kiện nhắm mắt kéo dài ở tài xế đeo kính bị lóa!
+- **Phát hiện khoa học cốt lõi (tương quan theo nhóm con, chưa khẳng định quan hệ nhân quả tuyệt đối):** Trên tập ảnh không đeo kính (`n = 9,229`), mô hình đạt **`91.86%` Accuracy** và **`93.36%` CLOSED Recall** (`ROC-AUC = 0.9745`), rất sát kết quả Validation. Ngược lại, sự xuất hiện của **kính (`glasses=1`) và phản xạ mạnh (`reflection=2`)** (tập trung nhiều ở chủ thể `s0012` vốn chiếm `68.9%` tập Test) **có liên hệ rõ rệt với sự suy giảm hiệu năng**: `CLOSED Recall` giảm còn `63.06%` ở nhóm có kính (`1,106 / 1,335` tổng số FN của tập Test nằm trong nhóm này) và `49.02%` ở nhóm phản xạ lớn. Một **giả thuyết kỹ thuật** là đốm lóa trên mắt kính tạo gradient biên mạnh làm HOG+LinearSVC dễ dự đoán nhầm sang `OPEN`, tuy nhiên yếu tố kính/phản xạ có thể đồng biến với đặc điểm riêng của từng chủ thể (`s0012`) nên cần thử nghiệm đối chứng trên cùng chủ thể (có kính vs bỏ kính) ở giai đoạn RGB mới có thể kết luận nhân quả.
+- **Hệ quả thiết kế cho `DMS-ML-03`:** Quan sát thực nghiệm này là bằng chứng quan trọng cảnh báo chống lại việc dùng luật **AND cứng** (`EAR < thr AND SVM == CLOSED`), vì nếu SVM có tỷ lệ FN cao ở các trường hợp khó (như đeo kính/phản xạ), luật AND có nguy cơ bỏ sót các sự kiện nhắm mắt kéo dài.
 
 ---
 

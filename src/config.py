@@ -72,6 +72,21 @@ class BaselineConfig:
     csv_flush_interval_sec: float = 2.0
     log_dir: str = "logs"
 
+    # Real-time SVM & Eye ROI settings (DMS-ML-03; experimental defaults)
+    detection_mode: str = "ear"  # "ear" | "svm"
+    svm_model_path: str = "models/eye_state_svm.joblib"
+    svm_metadata_path: str = "models/eye_state_svm.metadata.json"
+    svm_verify_sha256: bool = True
+    svm_batch_two_eyes: bool = True
+    svm_aggregation_policy: str = "mean_margin_conflict_guard"
+    svm_single_eye_policy: str = "unknown"
+    svm_conflict_abs_margin: float = 0.25
+    svm_extreme_asymmetry_gap: float = 2.0
+    roi_padding_scale: float = 1.6
+    roi_enable_roll_alignment: bool = True
+    roi_min_size_px: int = 16
+    roi_max_oob_ratio: float = 0.12
+
     def validate(self) -> None:
         """Validate numeric ranges and invariants."""
         if not (0.05 <= self.ear_threshold_default <= 0.45):
@@ -113,6 +128,14 @@ class BaselineConfig:
             raise ValueError("max_dt_sec must be > 0")
         if self.alert_cooldown_sec < 0.0:
             raise ValueError("alert_cooldown_sec must be >= 0")
+        if self.detection_mode not in ("ear", "svm"):
+            raise ValueError(f"detection_mode must be 'ear' or 'svm', got {self.detection_mode!r}")
+        if not (1.0 <= self.roi_padding_scale <= 3.0):
+            raise ValueError(f"roi_padding_scale must be in [1.0, 3.0], got {self.roi_padding_scale}")
+        if self.roi_min_size_px < 8:
+            raise ValueError(f"roi_min_size_px must be >= 8, got {self.roi_min_size_px}")
+        if not (0.0 <= self.roi_max_oob_ratio <= 0.5):
+            raise ValueError(f"roi_max_oob_ratio must be in [0.0, 0.5], got {self.roi_max_oob_ratio}")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
