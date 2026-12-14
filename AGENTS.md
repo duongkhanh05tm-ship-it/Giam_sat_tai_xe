@@ -26,6 +26,19 @@
 - **R07:** Log đủ dữ liệu theo thời gian/sự kiện; không tạo số liệu benchmark giả.
 - **R08:** Giữ phạm vi gọn gàng cho học phần; không thêm YOLO, LSTM, PyTorch, TensorFlow, FastAPI, Streamlit.
 
+## Engineering Skills tích hợp (Project-Level — `.agents/skills/`)
+
+Hai skill gốc do Owner cung cấp được đặt tại `.agents/skills/` (phạm vi project-level, độc lập hoàn toàn với các dự án khác; **mọi quy tắc R01–R08 và cấu hình đóng băng của `Giam_Sat_Tai_Xe` luôn có độ ưu tiên cao hơn**):
+
+1. **`clean-code-engineering`** (`.agents/skills/clean-code-engineering/SKILL.md`):
+   - **Áp dụng cho:** Python, Computer Vision, Machine Learning, tiền xử lý dữ liệu, suy luận mô hình, đa luồng (bounded worker/timeout/cleanup), quản lý cấu hình tập trung, xử lý lỗi tường minh (không nuốt exception), kiểm thử tự động (RED→GREEN cho bugfix quan trọng) và ứng dụng desktop PySide6 trong tương lai.
+   - **Quy tắc trọng tâm:** Tách mức **MUST / SHOULD / EXCEPTION**; không tạo phụ thuộc vòng tròn; một chủ thể duy nhất cho mỗi quy tắc nghiệp vụ (không duplicate preprocessing/logic); đo bottleneck trước khi tối ưu và gắn nhãn bằng chứng `MEASURED` / `ESTIMATED` / `NOT_VERIFIED`; mọi cache đều phải có owner, giới hạn kích thước và luật invalidation; review gate `BLOCK` / `WARNING` / `PASS` theo baseline + ratchet (không refactor hàng loạt ngoài phạm vi); tài liệu chung áp dụng: `references/architecture.md`, `references/performance.md`, `references/review-gate.md`, `references/ui-simplicity.md`.
+   - **Không áp dụng:** Các tài liệu/quy tắc đặc thù Java Spring Boot (`java-spring.md`), React/Vite (`react-vite.md`), Konva/Canvas 2D web (`konva-canvas.md`), MySQL (`sql-mysql.md`), CSS/npm/Maven (`css-and-deps.md`, các lệnh npm/mvn trong `checks.md`).
+
+2. **`ui-ux-pro-max`** (`.agents/skills/ui-ux-pro-max/SKILL.md`):
+   - **Áp dụng chọn lọc cho Desktop Monitoring Dashboard (PySide6 tương lai & HUD chẩn đoán):** Phân cấp thị giác (visual hierarchy), typography (kích thước dễ đọc, số tabular/monospace cho đồng hồ & chỉ số thời gian thực), hệ màu ngữ nghĩa có độ tương phản ≥ 4.5:1 (light/dark độc lập, không dựa duy nhất vào màu sắc cho cảnh báo), accessibility (focus, phím tắt, nhãn rõ ràng), bố cục dashboard có mật độ hợp lý & responsive theo kích thước cửa sổ desktop, thiết kế tương tác phản hồi nhanh, trực quan hóa cảnh báo và biểu đồ dữ liệu (`--domain ux`, `--domain color`, `--domain typography`, `--domain chart`).
+   - **Không áp dụng:** Các quy tắc đặc thù web/mobile như React, HTML, CSS, Tailwind, SEO, Next.js/Vue/Angular/Laravel, GSAP, mobile safe-area/notch/bottom-nav/haptics/Dynamic Type, hoặc cài thêm gói web icon (`@phosphor-icons/react`).
+
 ## Lệnh kiểm tra nhanh
 
 ```powershell
