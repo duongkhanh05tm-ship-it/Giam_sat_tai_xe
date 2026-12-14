@@ -1,17 +1,24 @@
-"""Time-based decoupled temporal detector for eye closure and experimental head pose.
+"""Time-based decoupled temporal detector with 3-level escalation and stable-open recovery.
 
 Origin: NEW (incorporates hysteresis decay concept from A4 esraaH2/DrowSim-FYP
-converted from frame counting to continuous seconds, plus mandatory R01-R05 rules).
+converted from frame counting to continuous seconds, plus mandatory R01-R05 rules
+and DMS-BASE-03 escalation/recovery semantics).
 
 Mandatory architectural rules enforced here:
 - R01 (Decoupled states): tracking_status, eye_state, drowsiness_state, and head_state
   are maintained independently; no single string overwrites other branches.
 - R02 (Scientific terminology): PROLONGED_EYE_CLOSURE, DROWSINESS_WARNING,
-  DISTRACTION_WARNING, TRACKING_LOST (no unverified claims of "microsleep" or "asleep").
-- R03 (Tracking gap safety): tracking gaps never increment observed_closed_sec or
-  closure_evidence_sec; UNKNOWN eye state is never treated as CLOSED.
-- ML readiness (Section 13): FrameMetricsInput carries optional fields for future
-  HOG+LinearSVM decision_function score & Blendshapes without placeholder predictions.
+  DISTRACTION_WARNING, TRACKING_LOST, CAMERA_BLACK_FRAME.
+- R03 (Tracking gap safety): tracking gaps and black frames never increment
+  observed_closed_sec or closure_evidence_sec; UNKNOWN is never treated as CLOSED or OPEN.
+- DMS-BASE-03 Recovery & Episodes:
+  * Valid eye-open observation immediately halts new eye-closure alert scheduling (alert_level=0).
+  * Stable open eyes for >= recovery_open_sec (default 0.5s) confirm eye-state recovery,
+    resetting observed_closed_sec and closure_evidence_sec cleanly while preserving
+    historical counters (episode_count, blink_count).
+  * closure_evidence_sec is hard-capped at evidence_cap_sec so evidence never grows unboundedly.
+  * One continuous eye-closure alert episode increments episode_count exactly once across
+    Level 1 -> Level 2 -> Level 3 escalations.
 """
 
 from __future__ import annotations
@@ -43,15 +50,15 @@ class FrameMetricsInput:
 
 @dataclass
 class DriverStateSnapshot:
-    """Decoupled per-frame state output (R01, R02, R03)."""
+    """Decoupled per-frame state output (R01, R02, R03, DMS-BASE-03)."""
 
     timestamp_sec: float
     dt_sec: float
     tracking_status: str          # TRACKING_OK | TRACKING_LOST | CAMERA_BLACK_FRAME
     eye_state: str                # OPEN | CLOSED | UNKNOWN
-    drowsiness_state: str         # NORMAL | PROLONGED_EYE_CLOSURE | DROWSINESS_WARNING
+    drowsiness_state: str         # NORMAL | PROLONGED_EYE_CLOSURE | DROWSINESS_WARNING | RECOVERING
     head_state: str               # NORMAL | DISTRACTION_WARNING | EXPERIMENTAL_DISABLED | UNKNOWN
-    alert_level: int              # 0=None, 1=Prolonged/Distraction, 2=DrowsinessWarning
+    alert_level: int              # 0=None, 1=L1 (>=1.2s), 2=L2 (>=2.0s), 3=L3 (>=4.0s)
     ear_left: Optional[float]
     ear_right: Optional[float]
     ear_avg: Optional[float]
@@ -60,12 +67,14 @@ class DriverStateSnapshot:
     rel_pitch_deg: Optional[float]
     rel_yaw_deg: Optional[float]
     rel_roll_deg: Optional[float]
-    observed_closed_sec: float    # Continuous observed CLOSED duration (resets on OPEN/LOST)
-    closure_evidence_sec: float   # Hysteresis evidence accumulator (never incremented on LOST)
+    observed_closed_sec: float    # Continuous observed CLOSED duration in current episode
+    closure_evidence_sec: float   # Bounded hysteresis evidence (capped, resets on recovery)
     head_deviation_sec: float
     tracking_lost_sec: float
     blink_count: int
     event: str = ""
+    stable_open_sec: float = 0.0
+    episode_count: int = 0
 
 
 class DriverTemporalAnalyzer:
@@ -87,21 +96,29 @@ class DriverTemporalAnalyzer:
         self._last_eye_state: str = "UNKNOWN"
         self._observed_closed_sec: float = 0.0
         self._closure_evidence_sec: float = 0.0
+        self._stable_open_sec: float = 0.0
+        self._in_alert_episode: bool = False
         self._head_deviation_sec: float = 0.0
         self._tracking_lost_sec: float = 0.0
         self._black_frame_sec: float = 0.0
+        # Historical statistics (preserved across recoveries; cleared only on explicit reset())
         self._blink_count: int = 0
+        self._episode_count: int = 0
 
-    def reset(self) -> None:
-        """Reset runtime accumulators while preserving calibration thresholds."""
+    def reset(self, clear_history: bool = True) -> None:
+        """Reset active temporal accumulators (and optionally historical counters)."""
         self._last_timestamp_sec = None
         self._last_eye_state = "UNKNOWN"
         self._observed_closed_sec = 0.0
         self._closure_evidence_sec = 0.0
+        self._stable_open_sec = 0.0
+        self._in_alert_episode = False
         self._head_deviation_sec = 0.0
         self._tracking_lost_sec = 0.0
         self._black_frame_sec = 0.0
-        self._blink_count = 0
+        if clear_history:
+            self._blink_count = 0
+            self._episode_count = 0
 
     def set_calibration(
         self,
@@ -142,6 +159,15 @@ class DriverTemporalAnalyzer:
             return "OPEN" if ear_avg >= open_thresh else "CLOSED"
         return "CLOSED" if ear_avg < close_thresh else "OPEN"
 
+    def _eye_alert_level_from_evidence(self) -> int:
+        if self._closure_evidence_sec >= self.config.severe_drowsiness_sec:
+            return 3
+        if self._closure_evidence_sec >= self.config.drowsiness_warning_sec:
+            return 2
+        if self._closure_evidence_sec >= self.config.prolonged_closure_sec:
+            return 1
+        return 0
+
     def update(self, obs: FrameMetricsInput) -> DriverStateSnapshot:
         """Advance temporal state by one frame observation."""
         dt = self._compute_dt(obs.timestamp_sec)
@@ -162,6 +188,8 @@ class DriverTemporalAnalyzer:
             if valid_ears:
                 ear_avg = float(sum(valid_ears) / len(valid_ears))
 
+        eye_alert_level = 0
+
         if not obs.has_face or ear_avg is None:
             if (
                 obs.is_black_frame
@@ -172,51 +200,83 @@ class DriverTemporalAnalyzer:
             else:
                 tracking_status = "TRACKING_LOST"
                 event = "tracking_lost"
+
             eye_state = "UNKNOWN"
             self._tracking_lost_sec += dt
-
-            # R03: NEVER add tracking-gap or black-frame time to closed duration or evidence.
+            # UNKNOWN is NEVER treated as OPEN recovery or CLOSED closure (R03)
+            self._stable_open_sec = 0.0
             self._observed_closed_sec = 0.0
             if self._tracking_lost_sec > self.config.tracking_lost_grace_sec:
                 self._closure_evidence_sec = max(
                     0.0,
                     self._closure_evidence_sec - self.config.evidence_decay_lost_rate * dt,
                 )
+                if self._closure_evidence_sec == 0.0:
+                    self._in_alert_episode = False
             self._head_deviation_sec = max(0.0, self._head_deviation_sec - dt)
             self._last_eye_state = "UNKNOWN"
+            drowsiness_state = "NORMAL"
+            eye_alert_level = 0
         else:
             tracking_status = "TRACKING_OK"
             self._tracking_lost_sec = 0.0
             eye_state = self._classify_eye_ear(ear_avg)
 
             if eye_state == "CLOSED":
+                self._stable_open_sec = 0.0
                 self._observed_closed_sec += dt
-                self._closure_evidence_sec += dt
-            elif eye_state == "OPEN":
-                # Count short natural blinks on CLOSED -> OPEN transition
-                if (
-                    self._last_eye_state == "CLOSED"
-                    and 0.05 <= self._observed_closed_sec <= 0.60
-                ):
-                    self._blink_count += 1
-                    event = "blink_detected"
+                self._closure_evidence_sec = min(
+                    self.config.evidence_cap_sec,
+                    self._closure_evidence_sec + dt,
+                )
+                eye_alert_level = self._eye_alert_level_from_evidence()
 
-                self._observed_closed_sec = 0.0
+                if eye_alert_level >= 1 and not self._in_alert_episode:
+                    self._in_alert_episode = True
+                    self._episode_count += 1
+                    event = "episode_started"
+
+                if eye_alert_level >= 2:
+                    drowsiness_state = "DROWSINESS_WARNING"
+                elif eye_alert_level == 1:
+                    drowsiness_state = "PROLONGED_EYE_CLOSURE"
+                else:
+                    drowsiness_state = "NORMAL"
+
+            else:  # eye_state == "OPEN"
+                # Valid open-eye evidence immediately stops scheduling new eye-closure alerts
+                eye_alert_level = 0
+                self._stable_open_sec += dt
                 self._closure_evidence_sec = max(
                     0.0,
                     self._closure_evidence_sec - self.config.evidence_decay_open_rate * dt,
                 )
+
+                if self._in_alert_episode:
+                    if self._stable_open_sec >= self.config.recovery_open_sec:
+                        # Confirmed stable eye-open recovery: reset active closure & evidence cleanly
+                        self._observed_closed_sec = 0.0
+                        self._closure_evidence_sec = 0.0
+                        self._in_alert_episode = False
+                        drowsiness_state = "NORMAL"
+                        event = "eye_recovery_confirmed"
+                    else:
+                        drowsiness_state = "RECOVERING"
+                else:
+                    if (
+                        self._last_eye_state == "CLOSED"
+                        and 0.05 <= self._observed_closed_sec <= 0.60
+                    ):
+                        self._blink_count += 1
+                        event = "blink_detected"
+                    self._observed_closed_sec = 0.0
+                    if self._stable_open_sec >= self.config.recovery_open_sec:
+                        self._closure_evidence_sec = 0.0
+                    drowsiness_state = "NORMAL"
+
             self._last_eye_state = eye_state
 
-        # --- Branch 2: Drowsiness Evidence State (R02) ---
-        if self._closure_evidence_sec >= self.config.drowsiness_warning_sec:
-            drowsiness_state = "DROWSINESS_WARNING"
-        elif self._closure_evidence_sec >= self.config.prolonged_closure_sec:
-            drowsiness_state = "PROLONGED_EYE_CLOSURE"
-        else:
-            drowsiness_state = "NORMAL"
-
-        # --- Branch 3: Relative Head Pose State (R01, R05, Section 10.5) ---
+        # --- Branch 3: Relative Head Pose State (R01, R05) ---
         rel_pitch = None if obs.pitch_deg is None else (obs.pitch_deg - self.neutral_pitch)
         rel_yaw = None if obs.yaw_deg is None else (obs.yaw_deg - self.neutral_yaw)
         rel_roll = None if obs.roll_deg is None else (obs.roll_deg - self.neutral_roll)
@@ -241,18 +301,18 @@ class DriverTemporalAnalyzer:
             else:
                 head_state = "NORMAL"
 
-        # --- Independent Alert Priority Aggregation ---
-        if drowsiness_state == "DROWSINESS_WARNING":
-            alert_level = 2
-            event = event or "drowsiness_warning"
-        elif drowsiness_state == "PROLONGED_EYE_CLOSURE":
-            alert_level = 1
-            event = event or "prolonged_eye_closure"
-        elif head_state == "DISTRACTION_WARNING":
-            alert_level = 1
-            event = event or "distraction_warning"
-        else:
-            alert_level = 0
+        # --- Priority Alert Aggregation (higher level wins) ---
+        head_alert_level = 1 if head_state == "DISTRACTION_WARNING" else 0
+        alert_level = max(eye_alert_level, head_alert_level)
+        if not event:
+            if eye_alert_level == 3:
+                event = "drowsiness_warning_l3"
+            elif eye_alert_level == 2:
+                event = "drowsiness_warning_l2"
+            elif eye_alert_level == 1:
+                event = "prolonged_eye_closure_l1"
+            elif head_alert_level == 1:
+                event = "distraction_warning"
 
         return DriverStateSnapshot(
             timestamp_sec=obs.timestamp_sec,
@@ -276,4 +336,6 @@ class DriverTemporalAnalyzer:
             tracking_lost_sec=self._tracking_lost_sec,
             blink_count=self._blink_count,
             event=event,
+            stable_open_sec=self._stable_open_sec,
+            episode_count=self._episode_count,
         )

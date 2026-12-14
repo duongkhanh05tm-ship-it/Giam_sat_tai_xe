@@ -23,7 +23,7 @@ import time
 import cv2
 
 from src.alert_system import AlertSystem
-from src.calibration import BaselineCalibrator, CalibrationProfile
+from src.calibration import BaselineCalibrator, CalibrationProfile, CalibrationProgressInfo
 from src.config import BaselineConfig
 from src.face_landmarker import MediaPipeFaceLandmarker
 from src.face_metrics import (
@@ -39,7 +39,7 @@ from src.face_metrics import (
 )
 from src.hud import draw_eye_contours, draw_hud, fit_frame_to_window
 from src.session_logger import SessionLogger, close_runtime_logger, setup_runtime_logger
-from src.temporal_detector import DriverTemporalAnalyzer, FrameMetricsInput
+from src.temporal_detector import DriverStateSnapshot, DriverTemporalAnalyzer, FrameMetricsInput
 from src.video_source import VideoSource, is_black_frame
 
 
@@ -59,6 +59,18 @@ class RunSummary:
     log_path: str | None
     calibration: CalibrationProfile | None
     audio_backend: str
+    episode_count: int = 0
+
+
+def _make_calibrator(cfg: BaselineConfig) -> BaselineCalibrator:
+    return BaselineCalibrator(
+        duration_sec=cfg.calibration_duration_sec,
+        min_samples=cfg.calibration_min_samples,
+        multiplier=cfg.ear_calibration_multiplier,
+        default_threshold=cfg.ear_threshold_default,
+        max_duration_sec=cfg.calibration_max_duration_sec,
+        stable_frames_required=cfg.calibration_stable_frames,
+    )
 
 
 def run_baseline_monitor(
@@ -77,20 +89,16 @@ def run_baseline_monitor(
     app_logger = setup_runtime_logger(cfg.log_dir if enable_log else None)
     app_logger.info("Starting baseline monitor (source=%s, headless=%s)", source, headless)
 
-    calibrator = (
-        BaselineCalibrator(
-            duration_sec=cfg.calibration_duration_sec,
-            min_samples=cfg.calibration_min_samples,
-            multiplier=cfg.ear_calibration_multiplier,
-            default_threshold=cfg.ear_threshold_default,
-        )
-        if run_calibration
-        else None
-    )
+    calibrator = _make_calibrator(cfg) if run_calibration else None
     analyzer = DriverTemporalAnalyzer(cfg)
     alerter = AlertSystem(
         cooldown_sec=cfg.alert_cooldown_sec,
         enable_audio=(cfg.enable_audio and not headless),
+        repeat_intervals={
+            1: cfg.alert_repeat_level1_sec,
+            2: cfg.alert_repeat_level2_sec,
+            3: cfg.alert_repeat_level3_sec,
+        },
     )
     session_logger = (
         SessionLogger(
@@ -173,10 +181,13 @@ def run_baseline_monitor(
                     left_contour = extract_eye_contour_pixels(lm, LEFT_EYE_CONTOUR_IDX, w, h)
                     right_contour = extract_eye_contour_pixels(lm, RIGHT_EYE_CONTOUR_IDX, w, h)
 
-            # Calibration phase if requested and still active
+            # Adaptive calibration phase (do NOT accumulate eye-closure duration while calibrating)
             cal_progress: float | None = None
-            if calibrator is not None and not calibrator.is_finished:
-                cal_progress = calibrator.progress(packet.timestamp_sec)
+            cal_info: CalibrationProgressInfo | None = None
+            calibrating_now = calibrator is not None and not calibrator.is_finished
+            if calibrating_now:
+                cal_info = calibrator.progress_info(packet.timestamp_sec)
+                cal_progress = cal_info.progress
                 finished_profile = calibrator.add_sample(
                     packet.timestamp_sec, ear_l, ear_r, head_pose
                 )
@@ -190,7 +201,10 @@ def run_baseline_monitor(
                             finished_profile.neutral_roll_deg,
                         ),
                     )
-                    analyzer.reset()
+                    analyzer.reset(clear_history=False)
+                    calibrating_now = False
+                    cal_info = None
+                    cal_progress = None
                     app_logger.info("Calibration complete: %s", finished_profile.status_message)
                     if session_logger is not None:
                         session_logger.write_metadata(
@@ -201,39 +215,72 @@ def run_baseline_monitor(
             yaw = head_pose[1] if head_pose is not None else None
             roll = head_pose[2] if head_pose is not None else None
 
-            metrics_in = FrameMetricsInput(
-                timestamp_sec=packet.timestamp_sec,
-                has_face=face_obs.has_face,
-                ear_left=ear_l,
-                ear_right=ear_r,
-                mar=mar,
-                pitch_deg=pitch,
-                yaw_deg=yaw,
-                roll_deg=roll,
-                is_black_frame=black_frame,
-            )
-            snapshot = analyzer.update(metrics_in)
-
-            # Count upward state transitions as discrete events
-            if (
-                snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE"
-                and prev_drowsiness_state == "NORMAL"
-            ):
-                prolonged_events += 1
-            if (
-                snapshot.drowsiness_state == "DROWSINESS_WARNING"
-                and prev_drowsiness_state != "DROWSINESS_WARNING"
-            ):
-                warning_events += 1
-            prev_drowsiness_state = snapshot.drowsiness_state
-
-            # Suppress audio alerts while actively calibrating
-            if calibrator is not None and not calibrator.is_finished:
+            if calibrating_now:
+                ear_avg = (
+                    0.5 * (ear_l + ear_r)
+                    if (ear_l is not None and ear_r is not None)
+                    else None
+                )
+                snapshot = DriverStateSnapshot(
+                    timestamp_sec=packet.timestamp_sec,
+                    dt_sec=0.0,
+                    tracking_status=(
+                        "TRACKING_OK"
+                        if (face_obs.has_face and not black_frame)
+                        else ("CAMERA_BLACK_FRAME" if black_frame else "TRACKING_LOST")
+                    ),
+                    eye_state="OPEN" if (ear_avg is not None and ear_avg >= analyzer.ear_threshold) else ("CLOSED" if ear_avg is not None else "UNKNOWN"),
+                    drowsiness_state="NORMAL",
+                    head_state="EXPERIMENTAL_DISABLED" if not cfg.enable_head_pose_warning else "NORMAL",
+                    alert_level=0,
+                    ear_left=ear_l,
+                    ear_right=ear_r,
+                    ear_avg=ear_avg,
+                    ear_threshold=analyzer.ear_threshold,
+                    mar=mar,
+                    rel_pitch_deg=pitch,
+                    rel_yaw_deg=yaw,
+                    rel_roll_deg=roll,
+                    observed_closed_sec=0.0,
+                    closure_evidence_sec=0.0,
+                    head_deviation_sec=0.0,
+                    tracking_lost_sec=0.0,
+                    blink_count=analyzer._blink_count,
+                    event="",
+                    stable_open_sec=0.0,
+                    episode_count=analyzer._episode_count,
+                )
                 alerter.clear()
-            elif snapshot.alert_level > 0:
-                alerter.trigger(snapshot.alert_level)
             else:
-                alerter.clear()
+                metrics_in = FrameMetricsInput(
+                    timestamp_sec=packet.timestamp_sec,
+                    has_face=face_obs.has_face,
+                    ear_left=ear_l,
+                    ear_right=ear_r,
+                    mar=mar,
+                    pitch_deg=pitch,
+                    yaw_deg=yaw,
+                    roll_deg=roll,
+                    is_black_frame=black_frame,
+                )
+                snapshot = analyzer.update(metrics_in)
+
+                if (
+                    snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE"
+                    and prev_drowsiness_state == "NORMAL"
+                ):
+                    prolonged_events += 1
+                if (
+                    snapshot.drowsiness_state == "DROWSINESS_WARNING"
+                    and prev_drowsiness_state != "DROWSINESS_WARNING"
+                ):
+                    warning_events += 1
+                prev_drowsiness_state = snapshot.drowsiness_state
+
+                if snapshot.alert_level > 0:
+                    alerter.trigger(snapshot.alert_level)
+                else:
+                    alerter.clear()
 
             if session_logger is not None:
                 session_logger.log_snapshot(snapshot, packet.timestamp_ms, fps)
@@ -264,6 +311,7 @@ def run_baseline_monitor(
                         if calibration_profile is not None
                         else None
                     ),
+                    calibration_info=cal_info,
                 )
 
                 rendered = display
@@ -280,8 +328,15 @@ def run_baseline_monitor(
                     break
                 if key == ord("r"):
                     analyzer.reset()
+                    alerter.clear()
                     app_logger.info("Runtime counters reset by user.")
-                elif key == ord("c"):
+                elif key in (ord("c"), ord("C")):
+                    calibrator = _make_calibrator(cfg)
+                    calibration_profile = None
+                    analyzer.reset(clear_history=False)
+                    alerter.clear()
+                    app_logger.info("Recalibration triggered by user ('c').")
+                elif key in (ord("v"), ord("V")):
                     show_contours = not show_contours
                 elif key in (ord("f"), ord("F")):
                     is_fullscreen = not is_fullscreen
@@ -313,6 +368,7 @@ def run_baseline_monitor(
             log_path=session_logger.get_path() if session_logger is not None else None,
             calibration=calibration_profile,
             audio_backend=alerter.backend_name,
+            episode_count=snapshot.episode_count if frames_processed > 0 else 0,
         )
     except Exception:
         app_logger.exception(

@@ -327,7 +327,7 @@ class TestLandmarkerAndIO(unittest.TestCase):
         )
         cal = BaselineCalibrator(duration_sec=1.0, min_samples=8, multiplier=0.75)
         profile = None
-        for i in range(12):
+        for i in range(20):
             res = cal.add_sample(i * 0.1, 0.28, 0.28, head_pose=(5.0, 4.0, -2.0))
             if res is not None:
                 profile = res
@@ -440,6 +440,50 @@ class TestLandmarkerAndIO(unittest.TestCase):
         mock_set_prop.assert_called_once_with(
             _win_name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN
         )
+
+    def test_20_recalibration_hotkey_c_resets_temporal_state_cleanly(self) -> None:
+        """Verify pressing 'c' starts a fresh calibration without crashing and resets temporal state."""
+        face_bgr = cv2.cvtColor(skdata.astronaut(), cv2.COLOR_RGB2BGR)
+        mock_cap = mock.MagicMock()
+        mock_cap.isOpened.return_value = True
+        mock_cap.get.return_value = 30.0
+        mock_cap.read.side_effect = [
+            (True, face_bgr.copy()),
+            (True, face_bgr.copy()),
+            (True, face_bgr.copy()),
+            (False, None),
+        ]
+
+        cfg = BaselineConfig(
+            model_path=str(MODEL_FILE),
+            enable_audio=False,
+            calibration_duration_sec=1.0,
+            calibration_min_samples=2,
+            calibration_stable_frames=1,
+        )
+
+        with (
+            mock.patch("cv2.VideoCapture", return_value=mock_cap),
+            mock.patch("cv2.namedWindow"),
+            mock.patch("cv2.resizeWindow"),
+            mock.patch("cv2.getWindowImageRect", return_value=(0, 0, 512, 512)),
+            mock.patch("cv2.imshow"),
+            mock.patch("cv2.waitKey", side_effect=[ord("c"), 0, ord("q")]),
+            mock.patch("cv2.getWindowProperty", return_value=1.0),
+            mock.patch("cv2.destroyAllWindows"),
+        ):
+            summary = run_baseline_monitor(
+                source=0,
+                config=cfg,
+                run_calibration=False,
+                enable_log=False,
+                headless=False,
+                max_frames=3,
+            )
+
+        self.assertEqual(summary.frames_processed, 3)
+        self.assertIsNotNone(summary.calibration)
+        self.assertGreaterEqual(summary.calibration.sample_count, 1)
 
 
 if __name__ == "__main__":

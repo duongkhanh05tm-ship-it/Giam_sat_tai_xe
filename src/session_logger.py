@@ -100,8 +100,10 @@ class SessionLogger:
         "rel_roll_deg",
         "observed_closed_sec",
         "closure_evidence_sec",
+        "stable_open_sec",
         "head_deviation_sec",
         "blink_count",
+        "episode_count",
         "fps",
         "event",
     ]
@@ -177,10 +179,16 @@ class SessionLogger:
             snapshot.alert_level,
         )
         state_changed = sig != self._last_state_signature
-        has_event = bool(snapshot.event)
+        discrete_event = snapshot.event in (
+            "blink_detected",
+            "episode_started",
+            "eye_recovery_confirmed",
+            "camera_black_frame",
+            "tracking_lost",
+        )
         interval_due = (snapshot.timestamp_sec - self._last_log_ts) >= self.log_interval_sec
 
-        if not (force or state_changed or has_event or interval_due):
+        if not (force or state_changed or discrete_event or interval_due):
             return False
 
         row = {
@@ -202,8 +210,10 @@ class SessionLogger:
             "rel_roll_deg": self._fmt(snapshot.rel_roll_deg, 2),
             "observed_closed_sec": f"{snapshot.observed_closed_sec:.3f}",
             "closure_evidence_sec": f"{snapshot.closure_evidence_sec:.3f}",
+            "stable_open_sec": f"{snapshot.stable_open_sec:.3f}",
             "head_deviation_sec": f"{snapshot.head_deviation_sec:.3f}",
             "blink_count": snapshot.blink_count,
+            "episode_count": snapshot.episode_count,
             "fps": f"{fps:.2f}",
             "event": snapshot.event,
         }

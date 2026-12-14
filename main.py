@@ -119,6 +119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"  Frames processed          : {summary.frames_processed}")
     print(f"  Faces detected            : {summary.faces_detected}")
     print(f"  Blink count (est.)        : {summary.blink_count}")
+    print(f"  Alert episodes            : {summary.episode_count}")
     print(f"  PROLONGED_EYE_CLOSURE ev. : {summary.prolonged_closure_events}")
     print(f"  DROWSINESS_WARNING ev.    : {summary.drowsiness_warning_events}")
     print(f"  Average FPS               : {summary.avg_fps:.2f}")

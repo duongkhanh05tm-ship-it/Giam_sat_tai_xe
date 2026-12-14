@@ -51,7 +51,7 @@ Nếu chưa có tệp model `models/face_landmarker.task`, tải từ nguồn ch
 .\.venv\Scripts\python.exe main.py --source 0 --no-audio --no-log
 ```
 
-Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước, maximize và giữ nguyên tỷ lệ khung hình): `q` hoặc `ESC` để thoát an toàn, `f` để bật/tắt fullscreen, `r` để đặt lại bộ đếm phiên, `c` để bật/tắt viền mắt.
+Phím tắt trong cửa sổ hiển thị (hỗ trợ thay đổi kích thước, maximize và giữ nguyên tỷ lệ khung hình): `q` hoặc `ESC` để thoát an toàn, `c` để hiệu chuẩn lại (re-calibrate), `f` để bật/tắt fullscreen, `r` để đặt lại bộ đếm phiên, `v` để bật/tắt viền mắt.
 
 ### 2. Chạy với tệp Video có sẵn
 

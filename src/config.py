@@ -30,19 +30,24 @@ class BaselineConfig:
     output_face_blendshapes: bool = False
     output_facial_transformation_matrixes: bool = True
 
-    # Experimental EAR & calibration settings (R04: not universal thresholds)
+    # Experimental EAR & adaptive calibration settings (R04: not universal thresholds)
     ear_threshold_default: float = 0.23
     ear_hysteresis_margin: float = 0.02
     ear_calibration_multiplier: float = 0.75
     calibration_duration_sec: float = 3.0
+    calibration_max_duration_sec: float = 10.0
     calibration_min_samples: int = 25
+    calibration_stable_frames: int = 5
 
     # Experimental MAR threshold (logged; not a direct drowsiness alarm)
     mar_threshold_experimental: float = 0.65
 
-    # Temporal eye-closure settings in seconds (R02/R03)
-    prolonged_closure_sec: float = 1.2
-    drowsiness_warning_sec: float = 2.0
+    # Temporal eye-closure escalation & recovery settings in seconds (R02/R03)
+    prolonged_closure_sec: float = 1.2      # Level 1
+    drowsiness_warning_sec: float = 2.0     # Level 2
+    severe_drowsiness_sec: float = 4.0      # Level 3
+    recovery_open_sec: float = 0.5
+    evidence_cap_sec: float = 6.0
     evidence_decay_open_rate: float = 2.0
     evidence_decay_lost_rate: float = 1.0
     tracking_lost_grace_sec: float = 0.3
@@ -59,6 +64,9 @@ class BaselineConfig:
 
     # Alert & logging settings
     alert_cooldown_sec: float = 2.0
+    alert_repeat_level1_sec: float = 2.0
+    alert_repeat_level2_sec: float = 1.0
+    alert_repeat_level3_sec: float = 0.5
     enable_audio: bool = True
     csv_log_interval_sec: float = 0.25
     csv_flush_interval_sec: float = 2.0
@@ -89,6 +97,18 @@ class BaselineConfig:
             raise ValueError(
                 "drowsiness_warning_sec must be >= prolonged_closure_sec"
             )
+        if self.severe_drowsiness_sec < self.drowsiness_warning_sec:
+            raise ValueError(
+                "severe_drowsiness_sec must be >= drowsiness_warning_sec"
+            )
+        if self.calibration_max_duration_sec < self.calibration_duration_sec:
+            raise ValueError(
+                "calibration_max_duration_sec must be >= calibration_duration_sec"
+            )
+        if self.recovery_open_sec <= 0.0:
+            raise ValueError("recovery_open_sec must be > 0")
+        if self.evidence_cap_sec < self.severe_drowsiness_sec:
+            raise ValueError("evidence_cap_sec must be >= severe_drowsiness_sec")
         if self.max_dt_sec <= 0.0:
             raise ValueError("max_dt_sec must be > 0")
         if self.alert_cooldown_sec < 0.0:

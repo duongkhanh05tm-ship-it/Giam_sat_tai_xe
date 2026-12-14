@@ -167,13 +167,94 @@ class TestMetricsAndCalibration(unittest.TestCase):
         self.assertAlmostEqual(profile.neutral_pitch_deg, 2.0, places=2)
         self.assertAlmostEqual(profile.neutral_yaw_deg, -3.0, places=2)
 
-        # Insufficient samples falls back cleanly with calibrated=False
-        cal_short = BaselineCalibrator(duration_sec=1.0, min_samples=25, default_threshold=0.23)
-        cal_short.add_sample(0.0, 0.30, 0.30)
-        fallback = cal_short.add_sample(1.1, 0.30, 0.30)
+        # Insufficient samples adaptively extends past duration_sec and falls back cleanly on max_duration_sec timeout
+        cal_short = BaselineCalibrator(
+            duration_sec=1.0,
+            max_duration_sec=4.0,
+            min_samples=25,
+            default_threshold=0.23,
+            stable_frames_required=2,
+        )
+        self.assertIsNone(cal_short.add_sample(0.0, 0.30, 0.30))
+        self.assertIsNone(cal_short.add_sample(1.1, 0.30, 0.30))  # still extending
+        fallback = cal_short.add_sample(4.1, 0.30, 0.30)          # timed out at 4.0s
         self.assertIsNotNone(fallback)
         self.assertFalse(fallback.calibrated)
+        self.assertTrue(fallback.timed_out)
         self.assertAlmostEqual(fallback.ear_threshold, 0.23, places=4)
+
+    def test_adaptive_calibration_extends_when_samples_insufficient_initially(self) -> None:
+        # Simulate Owner's exact issue: intermittent tracking loss early -> only ~15 samples at 3.0s,
+        # but extends adaptively up to 10.0s and succeeds once 25 valid samples are collected!
+        cal = BaselineCalibrator(
+            duration_sec=3.0,
+            max_duration_sec=10.0,
+            min_samples=25,
+            multiplier=0.75,
+            stable_frames_required=5,
+        )
+        profile = None
+        t = 0.0
+        # 0.0..1.0s: unstable flickering face (does not start collection timer prematurely)
+        for i in range(10):
+            ear = 0.28 if i % 2 == 0 else None
+            self.assertIsNone(cal.add_sample(t, ear, ear))
+            t += 0.1
+        self.assertEqual(cal.progress_info(t).phase, "WAITING_FACE")
+
+        # 1.0..1.5s: 5 consecutive valid frames stabilize tracking
+        for _ in range(5):
+            self.assertIsNone(cal.add_sample(t, 0.28, 0.28, head_pose=(3.0, 2.0, -1.0)))
+            t += 0.1
+        self.assertEqual(cal.progress_info(t).phase, "COLLECTING")
+
+        # 1.5..4.5s: only 15 more valid samples (16 total < 25) -> MUST enter EXTENDING, NOT fail!
+        for i in range(30):
+            ear = 0.28 if i % 2 == 0 else None
+            res = cal.add_sample(t, ear, ear, head_pose=(3.0, 2.0, -1.0))
+            self.assertIsNone(res)
+            t += 0.1
+        self.assertEqual(cal.progress_info(t).phase, "EXTENDING")
+        self.assertLess(cal.sample_count, 25)
+
+        # Continue feeding valid samples: finishes cleanly before 10.0s max timeout
+        for _ in range(15):
+            res = cal.add_sample(t, 0.28, 0.28, head_pose=(3.0, 2.0, -1.0))
+            t += 0.1
+            if res is not None:
+                profile = res
+                break
+
+        self.assertIsNotNone(profile)
+        self.assertTrue(profile.calibrated)
+        self.assertFalse(profile.timed_out)
+        self.assertGreaterEqual(profile.sample_count, 25)
+        self.assertAlmostEqual(profile.ear_threshold, 0.21, places=3)
+
+    def test_adaptive_calibration_timeout_reports_explicit_failure(self) -> None:
+        cal = BaselineCalibrator(
+            duration_sec=3.0,
+            max_duration_sec=10.0,
+            min_samples=25,
+            default_threshold=0.23,
+            stable_frames_required=5,
+        )
+        profile = None
+        for step in range(105):
+            t = step * 0.1
+            # Only 10 valid samples over 10 seconds -> must time out explicitly
+            ear = 0.28 if step % 10 == 0 else None
+            res = cal.add_sample(t, ear, ear)
+            if res is not None:
+                profile = res
+                break
+
+        self.assertIsNotNone(profile)
+        self.assertFalse(profile.calibrated)
+        self.assertTrue(profile.timed_out)
+        self.assertIn("timed out", profile.status_message.lower())
+        self.assertIn("default", profile.status_message.lower())
+        self.assertAlmostEqual(profile.ear_threshold, 0.23, places=4)
 
     def test_fit_frame_to_window_preserves_aspect_ratio_without_distortion(self) -> None:
         # 640x480 (4:3) white source frame

@@ -17,6 +17,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from src.calibration import CalibrationProgressInfo
 from src.temporal_detector import DriverStateSnapshot
 
 
@@ -149,6 +150,7 @@ def draw_hud(
     calibration_progress: float | None = None,
     calibrated: bool = False,
     calibration_status: str | None = None,
+    calibration_info: CalibrationProgressInfo | None = None,
 ) -> None:
     """Render decoupled baseline monitoring HUD in place."""
     h, w = img.shape[:2]
@@ -166,7 +168,15 @@ def draw_hud(
         else COLOR_MUTED
     )
     cv2.putText(img, f"TRACKING: {snapshot.tracking_status}", (10, 20), FONT, 0.48, trk_col, 1)
-    cv2.putText(img, f"FPS: {fps:.1f}  |  Blinks: {snapshot.blink_count}", (10, 42), FONT, 0.48, (200, 200, 200), 1)
+    cv2.putText(
+        img,
+        f"FPS: {fps:.1f} | Blinks: {snapshot.blink_count} | Ep: {snapshot.episode_count}",
+        (10, 42),
+        FONT,
+        0.46,
+        (200, 200, 200),
+        1,
+    )
 
     # Top-right: Eye & Head independent statuses (R01)
     eye_col = (
@@ -231,7 +241,27 @@ def draw_hud(
         )
 
     # Calibration banner if active or if requested calibration fell back to default
-    if calibration_progress is not None and calibration_progress < 1.0:
+    if calibration_info is not None and calibration_info.phase != "DONE":
+        pct = int(calibration_info.progress * 100)
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.88)
+        if calibration_info.phase == "WAITING_FACE":
+            cal_msg = (
+                f"CALIBRATING: Waiting for stable face... "
+                f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
+            )
+        elif calibration_info.phase == "EXTENDING":
+            cal_msg = (
+                f"CALIBRATING (Extending): {calibration_info.sample_count}/"
+                f"{calibration_info.min_samples} samples "
+                f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
+            )
+        else:
+            cal_msg = (
+                f"CALIBRATING (Open eyes): {pct}% | "
+                f"{calibration_info.sample_count}/{calibration_info.min_samples} samples"
+            )
+        cv2.putText(img, cal_msg, (sb_w + 10, banner_h + 23), FONT, 0.46, COLOR_WHITE, 1)
+    elif calibration_progress is not None and calibration_progress < 1.0:
         pct = int(calibration_progress * 100)
         draw_filled_rect(img, sb_w, banner_h, w, banner_h + 34, (140, 95, 0), alpha=0.85)
         cv2.putText(
@@ -244,23 +274,38 @@ def draw_hud(
         draw_filled_rect(img, sb_w, banner_h, w, banner_h + 30, (0, 120, 180), alpha=0.82)
         cv2.putText(
             img,
-            f"CALIBRATION FAILED -> Using default EAR threshold ({snapshot.ear_threshold:.3f})",
+            f"CALIBRATION FAILED -> Default EAR ({snapshot.ear_threshold:.3f}) | Press 'c' to retry",
             (sb_w + 10, banner_h + 20),
-            FONT, 0.44, COLOR_WHITE, 1,
+            FONT, 0.42, COLOR_WHITE, 1,
         )
 
-    # Bottom warning banner (R02 scientific labels)
+    # Bottom warning banner (R02 scientific labels + escalation level)
     if snapshot.drowsiness_state == "DROWSINESS_WARNING":
-        draw_filled_rect(img, 0, h - 46, w, h, COLOR_DANGER, alpha=0.88)
-        cv2.putText(
-            img, "DROWSINESS_WARNING: Prolonged eye closure",
-            (20, h - 16), FONT_BOLD, 0.68, COLOR_WHITE, 2,
+        lvl = max(2, snapshot.alert_level)
+        banner_col = (0, 0, 255) if lvl >= 3 else COLOR_DANGER
+        msg = (
+            f"DROWSINESS_WARNING [L{lvl}]: Prolonged eye closure!"
+            if lvl >= 3
+            else "DROWSINESS_WARNING [L2]: Prolonged eye closure"
         )
+        draw_filled_rect(img, 0, h - 46, w, h, banner_col, alpha=0.90)
+        cv2.putText(img, msg, (18, h - 16), FONT_BOLD, 0.64, COLOR_WHITE, 2)
     elif snapshot.drowsiness_state == "PROLONGED_EYE_CLOSURE":
         draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
         cv2.putText(
-            img, "PROLONGED_EYE_CLOSURE: Stay alert",
-            (20, h - 16), FONT_BOLD, 0.68, (20, 20, 20), 2,
+            img, "PROLONGED_EYE_CLOSURE [L1]: Stay alert",
+            (20, h - 16), FONT_BOLD, 0.66, (20, 20, 20), 2,
+        )
+    elif snapshot.drowsiness_state == "RECOVERING":
+        draw_filled_rect(img, 0, h - 40, w, h, (0, 140, 90), alpha=0.82)
+        cv2.putText(
+            img,
+            f"RECOVERING: Eyes open ({snapshot.stable_open_sec:.2f}s)",
+            (20, h - 13),
+            FONT,
+            0.56,
+            COLOR_WHITE,
+            1,
         )
     elif snapshot.head_state == "DISTRACTION_WARNING":
         draw_filled_rect(img, 0, h - 46, w, h, COLOR_WARN, alpha=0.85)
