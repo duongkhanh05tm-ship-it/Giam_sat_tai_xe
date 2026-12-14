@@ -27,16 +27,16 @@ Nhấp đúp **`setup.bat`** tại thư mục gốc dự án. Script sẽ:
 
 ### Bước 2: Mở menu giám sát
 
-Nhấp đúp **`run.bat`** tại thư mục gốc dự án để chọn chế độ:
+Nhấp đúp **`run.bat`** tại thư mục gốc dự án để mở menu đơn giản hóa:
 
-| Phím | Chức năng | Ghi chú |
+| Phím | Chức năng | Lệnh mặc định tương ứng |
 |---|---|---|
-| `[1]` | **Giám sát bằng EAR** (mặc định, hiệu chuẩn webcam) | Chỉ cần `face_landmarker.task` (không cần model SVM) |
-| `[2]` | **Giám sát bằng SVM** (HOG + Linear SVM đóng băng) | Cần `face_landmarker.task` + `eye_state_svm.joblib` + metadata |
-| `[3]` | **So sánh EAR và SVM** | Ghi nhận đồng thời cả 2; **EAR** điều khiển cảnh báo |
-| `[4]` | **Phân tích video có sẵn** | Chọn EAR / SVM / So sánh rồi nhập đường dẫn video an toàn |
-| `[5]` | **Nghe thử âm thanh cảnh báo** (`Cấp 1 / Cấp 2 / Cấp 3`) | Không cần webcam hay model |
+| `[1]` | **Giám sát trực tiếp bằng camera** | `main.py --source 0 --mode ear --calibrate --compare --debug-roi` (chạy đồng thời EAR + SVM trên 1 camera & 1 cửa sổ, hiển thị sẵn 2 vùng ảnh mắt trái/phải; EAR điều khiển cảnh báo) |
+| `[2]` | **Phân tích video có sẵn** | `main.py --source-prompt --mode ear --compare --debug-roi` (nhập đường dẫn video an toàn, chạy đồng thời EAR + SVM kèm 2 vùng ảnh mắt) |
+| `[3]` | **Nghe thử âm thanh cảnh báo** (`Cấp 1 / Cấp 2 / Cấp 3`) | `main.py --test-audio 1|2|3` (không cần webcam hay model) |
 | `[0]` | **Thoát** | Thoát sạch |
+
+> **Lưu ý cho thực nghiệm:** Các chế độ tách riêng (`--mode ear`, `--mode svm`, bật/tắt `--compare`, `--debug-roi`) vẫn được giữ đầy đủ qua CLI bên dưới.
 
 ---
 
@@ -120,7 +120,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.ml.benchmark_pipeline
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (71 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (72 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -138,7 +138,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng và tích hợp suy luận thời gian thực.
-- `tests/`: **71 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `19` audio/concurrency/localization/HUD/Windows launcher).
+- `tests/`: **72 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `20` audio/concurrency/localization/HUD/Windows launcher).
 
 ---
 
@@ -146,9 +146,9 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 
 - **Thiếu `.venv`:** Chạy `setup.bat` để tạo môi trường ảo và kiểm tra thư viện.
 - **Thiếu `models/face_landmarker.task`:** Chạy `.\.venv\Scripts\python.exe -m src.model_downloader`.
-- **Thiếu `models/eye_state_svm.joblib`:** Chế độ `[1] EAR` vẫn hoạt động bình thường; để dùng `[2] SVM` hoặc `[3] So sánh`, cần tái lập mô hình qua lệnh `src.ml.train_svm` ở mục 3.
+- **Thiếu `models/eye_state_svm.joblib`:** Chế độ giám sát mặc định (EAR + SVM) trong `run.bat` yêu cầu cả hai model; nhà phát triển vẫn có thể chạy chế độ EAR thuần qua CLI (`main.py --source 0 --mode ear --calibrate`) hoặc tái lập model SVM bằng `src.ml.train_svm`.
 - **Không mở được webcam / hình đen:** Đảm bảo không có ứng dụng khác chiếm webcam và kiểm tra nắp che camera; HUD sẽ báo rõ *"Không có hình ảnh camera"* thay vì đếm nhầm thời gian nhắm mắt.
-- **Không nghe thấy âm thanh:** Kiểm tra loa Windows và chạy mục `[5]` trong `run.bat` (`--test-audio 1|2|3`). Nếu máy không có thiết bị âm thanh, hệ thống tự chuyển sang chế độ cảnh báo hình ảnh (`visual_only`) mà không bị lỗi dừng chương trình.
+- **Không nghe thấy âm thanh:** Kiểm tra loa Windows và chạy mục `[3]` trong `run.bat` (`--test-audio 1|2|3`). Nếu máy không có thiết bị âm thanh, hệ thống tự chuyển sang chế độ cảnh báo hình ảnh (`visual_only`) mà không bị lỗi dừng chương trình.
 
 ---
 

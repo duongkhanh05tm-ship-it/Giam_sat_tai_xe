@@ -10,15 +10,15 @@ set "SVM_META=models\eye_state_svm.metadata.json"
 
 if not exist "%VENV_PY%" (
     echo ============================================================
-    echo   [LOI] Khong tim thay moi truong ao Python: "%VENV_PY%"
-    echo   Vui long chay setup.bat truoc de thiet lap moi truong.
+    echo   [LỖI] Không tìm thấy môi trường ảo Python: "%VENV_PY%"
+    echo   Vui lòng chạy setup.bat trước để thiết lập môi trường.
     echo ============================================================
     if not defined DMS_NO_PAUSE pause
     exit /b 1
 )
 
 if not exist "main.py" (
-    echo [LOI] Khong tim thay main.py trong thu muc du an.
+    echo [LỖI] Không tìm thấy main.py trong thư mục dự án.
     if not defined DMS_NO_PAUSE pause
     exit /b 1
 )
@@ -28,89 +28,34 @@ echo.
 echo ============================================================
 echo   GIÁM SÁT TÀI XẾ — NHÓM 13 (HỌC MÁY)
 echo ============================================================
-echo   [1] Giám sát bằng EAR (mặc định, hiệu chuẩn webcam)
-echo   [2] Giám sát bằng SVM (mô hình HOG + Linear SVM)
-echo   [3] So sánh EAR và SVM (EAR điều khiển cảnh báo)
-echo   [4] Phân tích video có sẵn
-echo   [5] Nghe thử âm thanh cảnh báo (Cấp 1 / Cấp 2 / Cấp 3)
+echo   [1] Giám sát trực tiếp bằng camera
+echo   [2] Phân tích video có sẵn
+echo   [3] Nghe thử âm thanh cảnh báo
 echo   [0] Thoát
 echo ============================================================
-choice /C 012345 /N /M "Chọn chức năng [0-5]: "
-if errorlevel 6 goto :OPT_AUDIO
-if errorlevel 5 goto :OPT_VIDEO
-if errorlevel 4 goto :OPT_COMPARE
-if errorlevel 3 goto :OPT_SVM
-if errorlevel 2 goto :OPT_EAR
+choice /C 0123 /N /M "Chọn chức năng [0-3]: "
+if errorlevel 4 goto :OPT_AUDIO
+if errorlevel 3 goto :OPT_VIDEO
+if errorlevel 2 goto :OPT_CAMERA
 if errorlevel 1 goto :EXIT_OK
 goto :MENU
 
-:OPT_EAR
-if not exist "%MP_MODEL%" (
-    echo.
-    echo [LỖI] Thiếu model MediaPipe: "%MP_MODEL%"
-    echo       Vui lòng chạy setup.bat hoặc xem README.md để bổ sung model.
-    goto :AFTER_RUN_PAUSE
-)
-echo.
-echo [Khởi chạy] Giám sát bằng EAR (phím Q/ESC để thoát, C hiệu chuẩn lại, F toàn màn hình)...
-"%VENV_PY%" main.py --source 0 --mode ear --calibrate
-set "RUN_EXIT=%ERRORLEVEL%"
-goto :CHECK_EXIT
-
-:OPT_SVM
-call :CHECK_MP_AND_SVM
+:OPT_CAMERA
+call :CHECK_UNIFIED_MODELS
 if errorlevel 1 goto :AFTER_RUN_PAUSE
 echo.
-echo [Khởi chạy] Giám sát bằng SVM (phím Q/ESC để thoát, F toàn màn hình)...
-"%VENV_PY%" main.py --source 0 --mode svm
-set "RUN_EXIT=%ERRORLEVEL%"
-goto :CHECK_EXIT
-
-:OPT_COMPARE
-call :CHECK_MP_AND_SVM
-if errorlevel 1 goto :AFTER_RUN_PAUSE
-echo.
-echo [Khởi chạy] So sánh EAR và SVM (EAR điều khiển cảnh báo; phím Q/ESC để thoát)...
-"%VENV_PY%" main.py --source 0 --mode ear --calibrate --compare
+echo [Khởi chạy] Giám sát trực tiếp (EAR + SVM, hiển thị vùng ảnh mắt)...
+echo             Phím tắt: Q/ESC Thoát | C Hiệu chuẩn lại | F Toàn màn hình | V Viền mắt
+"%VENV_PY%" main.py --source 0 --mode ear --calibrate --compare --debug-roi
 set "RUN_EXIT=%ERRORLEVEL%"
 goto :CHECK_EXIT
 
 :OPT_VIDEO
-echo.
-echo --- PHÂN TÍCH VIDEO CÓ SẴN ---
-echo   [1] Chế độ EAR
-echo   [2] Chế độ SVM
-echo   [3] So sánh EAR và SVM
-echo   [0] Quay lại menu chính
-choice /C 0123 /N /M "Chọn chế độ phân tích video [0-3]: "
-if errorlevel 4 goto :VID_COMPARE
-if errorlevel 3 goto :VID_SVM
-if errorlevel 2 goto :VID_EAR
-goto :MENU
-
-:VID_EAR
-if not exist "%MP_MODEL%" (
-    echo [LỖI] Thiếu model MediaPipe: "%MP_MODEL%"
-    goto :AFTER_RUN_PAUSE
-)
-echo.
-"%VENV_PY%" main.py --source-prompt --mode ear
-set "RUN_EXIT=%ERRORLEVEL%"
-goto :CHECK_EXIT
-
-:VID_SVM
-call :CHECK_MP_AND_SVM
+call :CHECK_UNIFIED_MODELS
 if errorlevel 1 goto :AFTER_RUN_PAUSE
 echo.
-"%VENV_PY%" main.py --source-prompt --mode svm
-set "RUN_EXIT=%ERRORLEVEL%"
-goto :CHECK_EXIT
-
-:VID_COMPARE
-call :CHECK_MP_AND_SVM
-if errorlevel 1 goto :AFTER_RUN_PAUSE
-echo.
-"%VENV_PY%" main.py --source-prompt --mode ear --compare
+echo [Phân tích video] Chạy đồng thời EAR + SVM kèm hiển thị vùng ảnh mắt.
+"%VENV_PY%" main.py --source-prompt --mode ear --compare --debug-roi
 set "RUN_EXIT=%ERRORLEVEL%"
 goto :CHECK_EXIT
 
@@ -145,16 +90,18 @@ echo.
 set "RUN_EXIT=%ERRORLEVEL%"
 goto :CHECK_EXIT
 
-:CHECK_MP_AND_SVM
+:CHECK_UNIFIED_MODELS
 if not exist "%MP_MODEL%" (
     echo.
     echo [LỖI] Thiếu model MediaPipe: "%MP_MODEL%"
+    echo       Vui lòng chạy setup.bat hoặc xem README.md để bổ sung model.
     exit /b 1
 )
 if not exist "%SVM_MODEL%" (
     echo.
     echo [LỖI] Thiếu model SVM: "%SVM_MODEL%"
-    echo       Gợi ý: Chế độ [1] EAR vẫn chạy được mà không cần model SVM.
+    echo       Chế độ giám sát mặc định cần cả MediaPipe và HOG + Linear SVM.
+    echo       Gợi ý: Nhà phát triển có thể chạy chế độ EAR thuần qua CLI trong README.md.
     exit /b 1
 )
 if not exist "%SVM_META%" (

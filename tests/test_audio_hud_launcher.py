@@ -495,13 +495,23 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             self.assertIn(b"\r\n", raw, f"{name} must use CRLF line endings")
             self.assertNotIn(b"D:\\Giam_Sat_Tai_Xe", raw, f"{name} must not hardcode absolute drive path")
 
-    def test_02_run_bat_exit_zero_from_different_working_directory(self) -> None:
+    def test_02_run_bat_simplified_unified_menu_and_exit_zero(self) -> None:
         with tempfile.TemporaryDirectory() as other_cwd:
             res = self._run_cmd(PROJECT_ROOT / "run.bat", "0\r\n", cwd=Path(other_cwd))
             self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
             self.assertIn("GIÁM SÁT TÀI XẾ", res.stdout)
-            self.assertIn("[1] Giám sát bằng EAR", res.stdout)
-            self.assertIn("[5] Nghe thử âm thanh cảnh báo", res.stdout)
+            self.assertIn("[1] Giám sát trực tiếp bằng camera", res.stdout)
+            self.assertIn("[2] Phân tích video có sẵn", res.stdout)
+            self.assertIn("[3] Nghe thử âm thanh cảnh báo", res.stdout)
+            self.assertIn("[0] Thoát", res.stdout)
+            # Ensure separate technical EAR/SVM mode choices were removed from user menu
+            self.assertNotIn("[4]", res.stdout)
+            self.assertNotIn("[5]", res.stdout)
+
+        # Verify exact unified CLI commands wired inside run.bat
+        bat_text = (PROJECT_ROOT / "run.bat").read_text(encoding="utf-8")
+        self.assertIn("main.py --source 0 --mode ear --calibrate --compare --debug-roi", bat_text)
+        self.assertIn("main.py --source-prompt --mode ear --compare --debug-roi", bat_text)
 
     def test_03_setup_bat_preserves_existing_venv_and_runs_pip_check(self) -> None:
         with tempfile.TemporaryDirectory() as other_cwd:
@@ -521,7 +531,7 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("setup.bat", res.stdout)
 
-    def test_05_run_bat_mode_specific_model_checks_ear_vs_svm(self) -> None:
+    def test_05_run_bat_unified_model_check_reports_missing_svm_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sandbox = Path(tmp) / "DMS Sandbox Space"
             (sandbox / ".venv" / "Scripts").mkdir(parents=True)
@@ -531,11 +541,43 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             (sandbox / "main.py").write_text("print('stub')\n", encoding="utf-8")
             (sandbox / "models" / "face_landmarker.task").write_bytes(b"dummy")
 
-            # Option 2 (SVM) -> fails cleanly reporting missing SVM model, then 0 to exit
-            res = self._run_cmd(sandbox / "run.bat", "20\r\n", cwd=Path(tmp))
+            # Option 1 (unified camera monitor) -> fails cleanly reporting missing SVM model, then 0 to exit
+            res = self._run_cmd(sandbox / "run.bat", "10\r\n", cwd=Path(tmp))
             self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
             self.assertIn("Thiếu model SVM", res.stdout)
-            self.assertIn("Chế độ [1] EAR vẫn chạy được", res.stdout)
+            self.assertIn("CLI", res.stdout)
+
+    def test_07_unified_cli_command_runs_single_pipeline_with_compare_and_debug_roi(self) -> None:
+        import cv2
+        from skimage import data as skdata
+
+        with tempfile.TemporaryDirectory() as tmp:
+            vid_path = Path(tmp) / "unified_smoke.avi"
+            face_bgr = cv2.cvtColor(skdata.astronaut(), cv2.COLOR_RGB2BGR)
+            h, w = face_bgr.shape[:2]
+            writer = cv2.VideoWriter(str(vid_path), cv2.VideoWriter_fourcc(*"MJPG"), 30.0, (w, h))
+            try:
+                for _ in range(4):
+                    writer.write(face_bgr)
+            finally:
+                writer.release()
+
+            rc = cli_main.main(
+                [
+                    "--source",
+                    str(vid_path),
+                    "--mode",
+                    "ear",
+                    "--compare",
+                    "--debug-roi",
+                    "--headless",
+                    "--no-log",
+                    "--no-audio",
+                    "--max-frames",
+                    "3",
+                ]
+            )
+            self.assertEqual(rc, 0)
 
     def test_06_video_source_prompt_resists_shell_injection_and_spaces(self) -> None:
         injected_marker = Path(tempfile.gettempdir()) / "dms_shell_injection_should_not_exist.txt"
