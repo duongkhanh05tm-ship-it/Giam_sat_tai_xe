@@ -1,0 +1,55 @@
+{
+  "benchmarked_utc": "2026-12-14T16:17:54Z",
+  "model_id": "hog_linearsvc_C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+  "scope_note": "Offline eye-patch classification benchmark ONLY (pre-decoded eye crops in RAM). Does NOT include camera capture, MediaPipe FaceLandmarker inference, Eye ROI cropping, HUD rendering, or audio scheduling; do NOT convert directly to full webcam pipeline FPS.",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "physical_cores": 6,
+    "logical_cores": 12,
+    "python": "3.12.8",
+    "opencv": "5.1.0",
+    "scikit_image": "0.26.0",
+    "scikit_learn": "1.10.0"
+  },
+  "warmup_iterations": 50,
+  "single_eye_samples": 500,
+  "two_eye_pair_samples": 250,
+  "single_eye_latency": {
+    "preprocessing": {
+      "mean_ms": 0.0617,
+      "median_ms": 0.0538,
+      "p95_ms": 0.0984,
+      "min_ms": 0.0289,
+      "max_ms": 0.6953
+    },
+    "hog_extraction": {
+      "mean_ms": 0.6463,
+      "median_ms": 0.5629,
+      "p95_ms": 1.0206,
+      "min_ms": 0.5136,
+      "max_ms": 1.9014
+    },
+    "svm_prediction": {
+      "mean_ms": 0.4487,
+      "median_ms": 0.4035,
+      "p95_ms": 0.6689,
+      "min_ms": 0.3416,
+      "max_ms": 1.2942
+    },
+    "end_to_end_single_eye": {
+      "mean_ms": 1.1567,
+      "median_ms": 1.0539,
+      "p95_ms": 1.7106,
+      "min_ms": 0.9001,
+      "max_ms": 2.6786
+    }
+  },
+  "two_eye_sequential_latency": {
+    "mean_ms": 2.4471,
+    "median_ms": 2.3153,
+    "p95_ms": 3.2698,
+    "min_ms": 1.8178,
+    "max_ms": 7.5466
+  }
+}

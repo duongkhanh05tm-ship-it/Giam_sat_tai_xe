@@ -1,0 +1,110 @@
+{
+  "frozen": true,
+  "frozen_utc": "2026-12-14T16:17:18Z",
+  "model_id": "hog_linearsvc_C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+  "selected_candidate_id": "C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+  "model_path": "models/eye_state_svm.joblib",
+  "metadata_path": "models/eye_state_svm.metadata.json",
+  "model_sha256": "db0c26d84066fb596d2fc1bd28a849b31c27937d29279ab20f3a3650d5b136b5",
+  "model_size_bytes": 25704,
+  "metadata_sha256": "bc44030c9e4aabf31b58ff23b4ee3aebd8831adc62481da95e216040c9489b04",
+  "random_seed": 42,
+  "trained_on_split": "train_only (59,506 images, 24 subjects; NOT refit on Val)",
+  "label_mapping": {
+    "OPEN": 0,
+    "CLOSED": 1
+  },
+  "positive_class": "CLOSED (1)",
+  "feature_dim": 800,
+  "preprocessing_config": {
+    "image_size": [
+      48,
+      48
+    ],
+    "normalization": "raw_0_1",
+    "downsample_interpolation": "INTER_AREA",
+    "upsample_interpolation": "INTER_LINEAR",
+    "clahe_clip_limit": 2.0,
+    "clahe_tile_grid_size": [
+      4,
+      4
+    ],
+    "output_dtype": "float32"
+  },
+  "hog_config": {
+    "orientations": 8,
+    "pixels_per_cell": [
+      8,
+      8
+    ],
+    "cells_per_block": [
+      2,
+      2
+    ],
+    "block_norm": "L2-Hys",
+    "transform_sqrt": false,
+    "feature_vector": true
+  },
+  "config_fingerprint": "0aa930b808b51f8cfa956e2396b19e76f44c7c89b0d20a8c3667b69f3e10f1a9",
+  "svm_params": {
+    "C": 0.01,
+    "loss": "squared_hinge",
+    "penalty": "l2",
+    "dual": "auto",
+    "tol": 0.0001,
+    "max_iter": 5000,
+    "class_weight": null,
+    "random_state": 42,
+    "use_standard_scaler": true,
+    "converged": true,
+    "n_iter": 11,
+    "classes": [
+      0,
+      1
+    ]
+  },
+  "decision_threshold": 0.0,
+  "threshold_rationale": "Kept default 0.0 margin threshold (best Val sweep threshold -0.1 gained only +0.000612 < 0.003, preferring simpler untuned decision boundary).",
+  "selection_rationale": "Selected C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01 with highest Validation Macro F1 = 0.910621 (CLOSED Recall=0.8922, CLOSED Precision=0.9296, Balanced Acc=0.9110, dim=800, converged=True).",
+  "validation_macro_f1": 0.910621,
+  "validation_closed_recall": 0.892248,
+  "validation_closed_precision": 0.929575,
+  "validation_balanced_accuracy": 0.910985,
+  "manifest_fingerprints": {
+    "mrl_manifest.csv": {
+      "path": "data/manifests/mrl_manifest.csv",
+      "size_bytes": 14528901,
+      "sha256": "37dcdebdc05ec0d3bb2cc871c1a518a1362237572295c9020bad9c7f14cfe433"
+    },
+    "mrl_splits.csv": {
+      "path": "data/manifests/mrl_splits.csv",
+      "size_bytes": 15000533,
+      "sha256": "62da8f25529a273b666751c7becc687d4e09db1fb19c706e6e1dedfa811558e3"
+    },
+    "train.csv": {
+      "path": "data/manifests/train.csv",
+      "size_bytes": 10542863,
+      "sha256": "e1cc2af46020b85661bf4c7f53280485f7d5d8ed43720426ba12b394dd8f1b89"
+    },
+    "val.csv": {
+      "path": "data/manifests/val.csv",
+      "size_bytes": 2213483,
+      "sha256": "f10a43fdc16f5e3dce33f567d73712c2bc879033d20f644e83e29a02394f2462"
+    },
+    "test.csv": {
+      "path": "data/manifests/test.csv",
+      "size_bytes": 2229802,
+      "sha256": "f6c7562119b7b853ea3ab9c622dc77b5dad0d08afa77023f7a146c23babfc0c0"
+    }
+  },
+  "dependency_versions": {
+    "python": "3.12.8",
+    "numpy": "2.5.5",
+    "opencv": "5.1.0",
+    "scikit_learn": "1.10.0",
+    "scikit_image": "0.26.0",
+    "joblib": "1.6.0",
+    "psutil": "7.2.2"
+  },
+  "test_set_untouched_before_freeze": true
+}

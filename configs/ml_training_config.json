@@ -1,0 +1,124 @@
+{
+  "config_version": "dms_ml_02_v1",
+  "random_seed": 42,
+  "paths": {
+    "raw_dir": "data/raw/mrl_eye",
+    "manifests_dir": "data/manifests",
+    "split_report": "artifacts/dataset/split_report.json",
+    "cache_dir": "artifacts/ml/cache",
+    "artifacts_dir": "artifacts/ml",
+    "model_path": "models/eye_state_svm.joblib",
+    "metadata_path": "models/eye_state_svm.metadata.json"
+  },
+  "resources": {
+    "batch_size": 1024,
+    "max_workers": 4
+  },
+  "svm_defaults": {
+    "loss": "squared_hinge",
+    "penalty": "l2",
+    "dual": "auto",
+    "tol": 0.0001,
+    "max_iter": 5000,
+    "class_weight": null,
+    "random_state": 42
+  },
+  "stage_a_baseline": {
+    "candidate_id": "A0_base_48_ppc8_o9_raw01",
+    "description": "Stage A initial candidate: 48x48, raw [0,1], HOG o=9 ppc=8x8 cpb=2x2 L2-Hys, C=1.0, no scaler",
+    "preprocessing": {
+      "image_size": [48, 48],
+      "normalization": "raw_0_1",
+      "downsample_interpolation": "INTER_AREA",
+      "upsample_interpolation": "INTER_LINEAR",
+      "clahe_clip_limit": 2.0,
+      "clahe_tile_grid_size": [4, 4],
+      "output_dtype": "float32"
+    },
+    "hog": {
+      "orientations": 9,
+      "pixels_per_cell": [8, 8],
+      "cells_per_block": [2, 2],
+      "block_norm": "L2-Hys",
+      "transform_sqrt": false,
+      "feature_vector": true
+    },
+    "use_scaler": false,
+    "C": 1.0
+  },
+  "stage_b_feature_candidates": [
+    {
+      "candidate_id": "B1_size32_ppc8_o9_raw01",
+      "description": "Smaller crop 32x32, ppc=8x8, o=9, raw [0,1] (compact 324-dim feature vector)",
+      "preprocessing": {"image_size": [32, 32], "normalization": "raw_0_1"},
+      "hog": {"orientations": 9, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B2_size64_ppc8_o9_raw01",
+      "description": "Larger crop 64x64, ppc=8x8, o=9, raw [0,1] (1764-dim feature vector)",
+      "preprocessing": {"image_size": [64, 64], "normalization": "raw_0_1"},
+      "hog": {"orientations": 9, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B3_size48_ppc6_o9_raw01",
+      "description": "Finer HOG grid 48x48, ppc=6x6, o=9, raw [0,1] (1764-dim feature vector)",
+      "preprocessing": {"image_size": [48, 48], "normalization": "raw_0_1"},
+      "hog": {"orientations": 9, "pixels_per_cell": [6, 6], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B4_size48_ppc8_o8_raw01",
+      "description": "Reduced orientations 48x48, ppc=8x8, o=8, raw [0,1] (800-dim feature vector)",
+      "preprocessing": {"image_size": [48, 48], "normalization": "raw_0_1"},
+      "hog": {"orientations": 8, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B5_size48_ppc8_o9_minmax",
+      "description": "Per-image min-max normalization [0,1] on 48x48, ppc=8x8, o=9",
+      "preprocessing": {"image_size": [48, 48], "normalization": "per_image_minmax"},
+      "hog": {"orientations": 9, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B6_size48_ppc8_o9_clahe",
+      "description": "Per-image CLAHE(clip=2.0, grid=4x4) on 48x48, ppc=8x8, o=9",
+      "preprocessing": {"image_size": [48, 48], "normalization": "clahe_0_1"},
+      "hog": {"orientations": 9, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": false},
+      "use_scaler": false,
+      "C": 1.0
+    },
+    {
+      "candidate_id": "B7_size48_ppc8_o9_sqrt",
+      "description": "Gamma power-law compression (transform_sqrt=True) on 48x48, raw [0,1], ppc=8x8, o=9",
+      "preprocessing": {"image_size": [48, 48], "normalization": "raw_0_1"},
+      "hog": {"orientations": 9, "pixels_per_cell": [8, 8], "cells_per_block": [2, 2], "block_norm": "L2-Hys", "transform_sqrt": true},
+      "use_scaler": false,
+      "C": 1.0
+    }
+  ],
+  "stage_c_tuning": {
+    "top_k_feature_configs": 2,
+    "c_values": [0.01, 0.1, 1.0, 10.0],
+    "test_standard_scaler_on_top_1": true,
+    "scaler_c_values": [0.01, 0.1, 1.0]
+  },
+  "selection_policy": {
+    "primary_metric": "macro_f1",
+    "tie_tolerance": 0.001,
+    "require_convergence": true,
+    "evaluate_validation_threshold_sweep": true,
+    "threshold_min_gain_macro_f1": 0.003
+  },
+  "benchmark": {
+    "warmup_iterations": 50,
+    "num_samples": 500
+  }
+}

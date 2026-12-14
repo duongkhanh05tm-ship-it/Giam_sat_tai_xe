@@ -1,0 +1,28 @@
+{
+  "evaluated_utc": "2026-12-14T16:17:52Z",
+  "model_id": "hog_linearsvc_C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+  "split": "locked_test",
+  "total_images": 12667,
+  "num_subjects": 5,
+  "orientation": "rows=actual, cols=predicted",
+  "order": [
+    "OPEN",
+    "CLOSED"
+  ],
+  "matrix": [
+    [
+      5663,
+      561
+    ],
+    [
+      1335,
+      5108
+    ]
+  ],
+  "tn_open_as_open": 5663,
+  "fp_open_as_closed": 561,
+  "fn_closed_as_open": 1335,
+  "tp_closed_as_closed": 5108,
+  "closed_fpr": 0.090135,
+  "closed_fnr": 0.207202
+}
