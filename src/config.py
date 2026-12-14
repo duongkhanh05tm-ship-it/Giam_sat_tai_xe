@@ -43,6 +43,8 @@ class BaselineConfig:
     mar_threshold_experimental: float = 0.65
 
     # Temporal eye-closure escalation & recovery settings in seconds (R02/R03)
+    blink_min_duration_sec: float = 0.025   # Allows 1-frame fast blink at 30 FPS (~33ms) while rejecting 0-dt
+    blink_max_duration_sec: float = 0.60
     prolonged_closure_sec: float = 1.2      # Level 1
     drowsiness_warning_sec: float = 2.0     # Level 2
     severe_drowsiness_sec: float = 4.0      # Level 3
@@ -127,6 +129,11 @@ class BaselineConfig:
         if not (0.30 <= self.mar_threshold_experimental <= 1.50):
             raise ValueError(
                 f"mar_threshold_experimental must be in [0.30, 1.50], got {self.mar_threshold_experimental}"
+            )
+        if not (0.01 <= self.blink_min_duration_sec < self.blink_max_duration_sec <= 1.5):
+            raise ValueError(
+                "blink_min_duration_sec/blink_max_duration_sec must satisfy "
+                f"0.01 <= min < max <= 1.5, got ({self.blink_min_duration_sec}, {self.blink_max_duration_sec})"
             )
         if self.prolonged_closure_sec <= 0.0:
             raise ValueError("prolonged_closure_sec must be > 0")

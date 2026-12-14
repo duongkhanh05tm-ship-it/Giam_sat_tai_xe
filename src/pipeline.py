@@ -21,6 +21,7 @@ import logging
 import time
 
 import cv2
+import numpy as np
 
 from src.alert_system import AlertSystem
 from src.calibration import BaselineCalibrator, CalibrationProfile, CalibrationProgressInfo
@@ -188,6 +189,9 @@ def run_baseline_monitor(
     fps = 0.0
     window_initialized = False
     is_fullscreen = False
+    # Single bounded display letterbox canvas owned by this run (invalidated on window resize)
+    letterbox_canvas: np.ndarray | None = None
+    letterbox_geom: tuple[int, int, int, int] | None = None
 
     def _record_timing(stage_name: str, ms: float) -> None:
         if stage_timings is not None:
@@ -503,7 +507,21 @@ def run_baseline_monitor(
                 try:
                     _wx, _wy, win_w, win_h = cv2.getWindowImageRect(WINDOW_NAME)
                     if win_w > 0 and win_h > 0:
-                        rendered = fit_frame_to_window(display, win_w, win_h)
+                        if win_w == w and win_h == h:
+                            rendered = display
+                        else:
+                            geom = (w, h, int(win_w), int(win_h))
+                            geom_changed = letterbox_geom != geom or letterbox_canvas is None
+                            if geom_changed:
+                                letterbox_canvas = np.empty((int(win_h), int(win_w), 3), dtype=display.dtype)
+                                letterbox_geom = geom
+                            rendered = fit_frame_to_window(
+                                display,
+                                win_w,
+                                win_h,
+                                out_canvas=letterbox_canvas,
+                                init_borders=geom_changed,
+                            )
                 except Exception:
                     rendered = display
 

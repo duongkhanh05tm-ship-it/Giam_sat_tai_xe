@@ -1,0 +1,34 @@
+{
+  "schema_version": "dms_rgb_eval_v1",
+  "session_id": "rgb_dev_s01_001",
+  "split": "dev",
+  "subject_id": "S01",
+  "consent_recorded": true,
+  "video_path": "videos/rgb_dev_s01_001.mp4",
+  "environment": {
+    "lighting": "indoor_normal",
+    "glasses": false,
+    "camera_distance_cm": 60,
+    "notes": "Desk recording at 640x480 30 FPS. Never record while driving."
+  },
+  "eye_state_segments": [
+    { "start_sec": 0.0, "end_sec": 10.0, "state": "OPEN" },
+    { "start_sec": 10.0, "end_sec": 10.2, "state": "CLOSED" },
+    { "start_sec": 10.2, "end_sec": 20.0, "state": "OPEN" },
+    { "start_sec": 20.0, "end_sec": 24.5, "state": "CLOSED" },
+    { "start_sec": 24.5, "end_sec": 30.0, "state": "OPEN" }
+  ],
+  "blink_events": [
+    { "start_sec": 10.0, "end_sec": 10.2, "kind": "normal_blink" }
+  ],
+  "prolonged_closure_events": [
+    { "start_sec": 20.0, "end_sec": 24.5, "kind": "simulated_prolonged_closure" }
+  ],
+  "context_segments": [
+    { "start_sec": 0.0, "end_sec": 10.0, "context": "natural_open" },
+    { "start_sec": 12.0, "end_sec": 15.0, "context": "mild_squint" },
+    { "start_sec": 16.0, "end_sec": 19.0, "context": "head_pitch_up" },
+    { "start_sec": 20.0, "end_sec": 24.5, "context": "prolonged_closure" },
+    { "start_sec": 24.5, "end_sec": 26.0, "context": "post_alert_recovery" }
+  ]
+}

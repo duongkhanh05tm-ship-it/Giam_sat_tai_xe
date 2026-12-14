@@ -334,7 +334,9 @@ class DriverTemporalAnalyzer:
                 else:
                     if (
                         self._last_eye_state == "CLOSED"
-                        and 0.05 <= self._observed_closed_sec <= 0.60
+                        and self.config.blink_min_duration_sec
+                        <= self._observed_closed_sec
+                        <= self.config.blink_max_duration_sec
                     ):
                         self._blink_count += 1
                         event = "blink_detected"

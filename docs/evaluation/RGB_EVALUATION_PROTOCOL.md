@@ -1,0 +1,62 @@
+# Quy trình Thực nghiệm & Gán nhãn Dữ liệu Webcam RGB (`DMS-ML-04` — Phase B)
+
+## 1. An toàn & Quyền riêng tư (Bắt buộc)
+- **Chỉ ghi hình tại bàn/phòng an toàn.** Tuyệt đối không thực hiện khi đang lái xe.
+- **Có sự đồng ý rõ ràng** của người tham gia (`consent_recorded: true`).
+- **Lưu trữ cục bộ 100%:** Đặt video và file gán nhãn trong `data/local_rgb/` (đã nằm trong phạm vi `.gitignore`, tuyệt đối **không** commit video/ảnh khuôn mặt lên Git và không tải lên dịch vụ bên ngoài).
+
+## 2. Cấu trúc thư mục khuyến nghị
+```text
+data/local_rgb/
+├── dev/
+│   ├── videos/rgb_dev_s01_001.mp4
+│   └── annotations/rgb_dev_s01_001.json
+└── test/
+    ├── videos/rgb_test_s01_001.mp4
+    └── annotations/rgb_test_s01_001.json
+```
+
+## 3. Quy tắc chia tập Dev / Test (Chống rò rỉ dữ liệu)
+- **Ưu tiên person-disjoint:** Nếu có từ 2 người tham gia trở lên, tách hoàn toàn theo `subject_id` (người thuộc `test` không xuất hiện trong `dev`).
+- **Nếu chỉ có 1 người tham gia:** Tách thành **các phiên ghi hình độc lập** (khác thời điểm / góc ngồi / ánh sáng) giữa `dev` và `test`, và **bắt buộc ghi rõ hạn chế** trong báo cáo rằng kết quả không kết luận khả năng tổng quát hóa sang người khác.
+- **Khóa tập Test:** Tuyệt đối không dùng tập `test` RGB hay tập Locked Test MRL IR để chọn tham số ROI, calibration, hysteresis hay thiết kế Hybrid Fusion.
+
+## 4. Kịch bản quay bắt buộc (14 tình huống, mỗi phiên ~60–90 giây ở 640×480, 30 FPS)
+1. **Mở mắt tự nhiên** (5–10s đầu để hiệu chuẩn, nhìn thẳng thả lỏng — không cố trợn mắt).
+2. **Chớp mắt nhanh (~100ms), bình thường (~200ms), chậm (~350–400ms).**
+3. **Chớp mắt liên tiếp** (3–5 lần cách nhau ~0.5–1.0s).
+4. **Híp mắt nhẹ** và **híp mắt mạnh** (gắn context `mild_squint` / `strong_squint`; không tạo lớp mới cho frozen binary SVM).
+5. **Nhắm mắt kéo dài mô phỏng** (`2.5s` và `4.5s` để kiểm chứng L1/L2/L3).
+6. **Mở mắt trở lại sau cảnh báo** (giữ mở ổn định `>= 2s` để đo recovery delay).
+7. **Ngáp khi mắt vẫn mở** (`yawn_open`).
+8. **Ngáp kèm nhắm mắt ngắn** (`yawn_closed`).
+9. **Ngửa đầu, cúi đầu, nghiêng đầu (roll)** (`head_pitch_up`, `head_pitch_down`, `head_roll`).
+10. **Quay đầu sang trái / phải** (`head_yaw_left`, `head_yaw_right`).
+11. **Mất dấu khuôn mặt** (rời khung hình hoặc che camera ~2s -> `UNKNOWN`).
+12. **Thay đổi khoảng cách camera** (ngồi gần ~40cm và xa ~80cm).
+13. **Điều kiện ánh sáng khác nhau** (đủ sáng chính diện vs ngược sáng / sáng lệch một bên).
+14. **Đeo kính** (nếu người tham gia sử dụng kính).
+
+## 5. Quy ước gán nhãn (Template: `configs/rgb_annotation_template.json`)
+- **`eye_state_segments`:** Khoảng `[start_sec, end_sec]` với nhãn `OPEN`, `CLOSED`, hoặc `UNKNOWN` (mất mặt, che mắt, chuyển tiếp mờ không xác định).
+- **`blink_events`:** Mốc `[start_sec, end_sec]` cho từng lần chớp mắt.
+- **`prolonged_closure_events`:** Mốc `[start_sec, end_sec]` cho từng đợt nhắm mắt kéo dài (`>= 1.2s`).
+- **`context_segments`:** Nhãn ngữ cảnh phục vụ phân tích lỗi (`mild_squint`, `strong_squint`, `yawn_open`, `yawn_closed`, `head_pitch_up`, `head_pitch_down`, `head_roll`, `head_yaw`, `lighting_side`, `glasses`, ...).
+
+## 6. Lệnh chạy đánh giá offline (Method A EAR vs Method B Frozen SVM)
+```powershell
+# Đánh giá một phiên RGB đã gán nhãn
+.\.venv\Scripts\python.exe -m src.evaluation.rgb_eval `
+  --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json `
+  --out artifacts/evaluation/rgb_dev_s01_001_report.json
+
+# Thử nghiệm ứng viên ROI padding trên tập DEV (tuyệt đối không chạy tuning trên TEST)
+.\.venv\Scripts\python.exe -m src.evaluation.rgb_eval `
+  --annotation data/local_rgb/dev/annotations/rgb_dev_s01_001.json `
+  --roi-padding 1.35 `
+  --out artifacts/evaluation/rgb_dev_s01_001_pad135.json
+```
+
+## 7. Quy tắc khớp sự kiện & chỉ số báo cáo
+- **Khớp sự kiện (1-to-1 greedy max-overlap):** Sự kiện dự đoán khớp sự kiện gán nhãn khi giao nhau trong dung sai `±0.35s`. Báo cáo `Precision`, `Recall`, `Count Error`, `Missed Events`, `False Alarms/phút`, `Detection Delay` (median), `Recovery Delay` (median).
+- **Không ẩn `UNKNOWN`:** Báo cáo đồng thời `valid_coverage`, `unknown_rate`, `accuracy_on_covered`, `accuracy_penalizing_unknown`, `Macro F1`, `CLOSED FNR`, `OPEN FPR`, ma trận nhầm lẫn và ma trận bất đồng EAR vs SVM.
