@@ -1,0 +1,738 @@
+{
+  "evaluated_utc": "2026-12-15T05:01:09Z",
+  "verification_scope": "PUBLIC_OFFLINE_VIDEO_ONLY (live webcam & physical audio speakers NOT_VERIFIED in this run)",
+  "headless_eyeblink8_640x480": {
+    "EAR_C1_headless": {
+      "mode": "ear",
+      "compare_mode": false,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 14.263,
+      "wall_fps_incl_init": 21.03,
+      "steady_fps": 82.75,
+      "calibration_ok": true,
+      "calibration_thr": 0.1693,
+      "blink_count": 1,
+      "episode_count": 0,
+      "prolonged_events": 0,
+      "drowsiness_warnings": 0,
+      "rss_mb": 183.96,
+      "peak_rss_mb": 230.46,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 0.375,
+          "p95_ms": 0.568,
+          "max_ms": 14.419
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 9.829,
+          "p95_ms": 11.57,
+          "max_ms": 28.816
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.051,
+          "p95_ms": 0.069,
+          "max_ms": 0.169
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 11.778,
+          "p95_ms": 13.616,
+          "max_ms": 45.299
+        }
+      }
+    },
+    "SVM_R0_headless": {
+      "mode": "svm",
+      "compare_mode": false,
+      "run_calibration": false,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 4.504,
+      "wall_fps_incl_init": 66.61,
+      "steady_fps": 71.66,
+      "calibration_ok": null,
+      "calibration_thr": null,
+      "blink_count": 0,
+      "episode_count": 0,
+      "prolonged_events": 0,
+      "drowsiness_warnings": 0,
+      "rss_mb": 185.63,
+      "peak_rss_mb": 237.96,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 0.384,
+          "p95_ms": 0.539,
+          "max_ms": 12.328
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 9.257,
+          "p95_ms": 10.427,
+          "max_ms": 18.538
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.411,
+          "p95_ms": 0.785,
+          "max_ms": 1.388
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.093,
+          "p95_ms": 0.158,
+          "max_ms": 0.252
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.151,
+          "p95_ms": 1.81,
+          "max_ms": 2.318
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.57,
+          "p95_ms": 0.875,
+          "max_ms": 10.454
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.045,
+          "p95_ms": 0.065,
+          "max_ms": 0.29
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 13.696,
+          "p95_ms": 15.386,
+          "max_ms": 45.457
+        }
+      }
+    },
+    "Hybrid_H3a_C1_headless": {
+      "mode": "hybrid",
+      "compare_mode": false,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 4.708,
+      "wall_fps_incl_init": 63.72,
+      "steady_fps": 68.27,
+      "calibration_ok": true,
+      "calibration_thr": 0.1693,
+      "blink_count": 1,
+      "episode_count": 0,
+      "prolonged_events": 0,
+      "drowsiness_warnings": 0,
+      "rss_mb": 186.19,
+      "peak_rss_mb": 238.59,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 0.382,
+          "p95_ms": 0.58,
+          "max_ms": 11.447
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 9.744,
+          "p95_ms": 11.475,
+          "max_ms": 31.258
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.431,
+          "p95_ms": 0.727,
+          "max_ms": 1.542
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.097,
+          "p95_ms": 0.182,
+          "max_ms": 0.362
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.249,
+          "p95_ms": 1.914,
+          "max_ms": 2.369
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.605,
+          "p95_ms": 0.965,
+          "max_ms": 1.455
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.052,
+          "p95_ms": 0.076,
+          "max_ms": 0.127
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 14.34,
+          "p95_ms": 17.033,
+          "max_ms": 37.309
+        }
+      }
+    },
+    "Unified_EAR_Compare_headless": {
+      "mode": "ear",
+      "compare_mode": true,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 4.813,
+      "wall_fps_incl_init": 62.33,
+      "steady_fps": 67.87,
+      "calibration_ok": true,
+      "calibration_thr": 0.1693,
+      "blink_count": 1,
+      "episode_count": 0,
+      "prolonged_events": 0,
+      "drowsiness_warnings": 0,
+      "rss_mb": 186.56,
+      "peak_rss_mb": 238.59,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 0.382,
+          "p95_ms": 0.602,
+          "max_ms": 12.498
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 9.671,
+          "p95_ms": 11.618,
+          "max_ms": 59.308
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.429,
+          "p95_ms": 0.758,
+          "max_ms": 1.085
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.097,
+          "p95_ms": 0.155,
+          "max_ms": 0.305
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.252,
+          "p95_ms": 1.799,
+          "max_ms": 3.101
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.597,
+          "p95_ms": 0.846,
+          "max_ms": 1.612
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.044,
+          "p95_ms": 0.058,
+          "max_ms": 0.139
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 14.142,
+          "p95_ms": 16.991,
+          "max_ms": 63.992
+        }
+      }
+    }
+  },
+  "headless_nitymed_1280x720": {
+    "EAR_C1_headless": {
+      "mode": "ear",
+      "compare_mode": false,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 5.325,
+      "wall_fps_incl_init": 56.34,
+      "steady_fps": 59.78,
+      "calibration_ok": true,
+      "calibration_thr": 0.2159,
+      "blink_count": 0,
+      "episode_count": 2,
+      "prolonged_events": 2,
+      "drowsiness_warnings": 0,
+      "rss_mb": 190.57,
+      "peak_rss_mb": 272.99,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 1.6,
+          "p95_ms": 2.041,
+          "max_ms": 18.116
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 11.054,
+          "p95_ms": 12.733,
+          "max_ms": 31.06
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.042,
+          "p95_ms": 0.069,
+          "max_ms": 0.192
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 16.346,
+          "p95_ms": 18.938,
+          "max_ms": 42.54
+        }
+      }
+    },
+    "SVM_R0_headless": {
+      "mode": "svm",
+      "compare_mode": false,
+      "run_calibration": false,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 6.534,
+      "wall_fps_incl_init": 45.91,
+      "steady_fps": 48.07,
+      "calibration_ok": null,
+      "calibration_thr": null,
+      "blink_count": 7,
+      "episode_count": 0,
+      "prolonged_events": 0,
+      "drowsiness_warnings": 0,
+      "rss_mb": 191.2,
+      "peak_rss_mb": 273.95,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 2.301,
+          "p95_ms": 3.076,
+          "max_ms": 17.223
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 11.454,
+          "p95_ms": 14.202,
+          "max_ms": 20.845
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.509,
+          "p95_ms": 0.851,
+          "max_ms": 1.87
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.13,
+          "p95_ms": 0.227,
+          "max_ms": 0.402
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.286,
+          "p95_ms": 2.057,
+          "max_ms": 43.932
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.612,
+          "p95_ms": 0.999,
+          "max_ms": 1.411
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.049,
+          "p95_ms": 0.078,
+          "max_ms": 0.659
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 20.206,
+          "p95_ms": 24.582,
+          "max_ms": 70.244
+        }
+      }
+    },
+    "Hybrid_H3a_C1_headless": {
+      "mode": "hybrid",
+      "compare_mode": false,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 13.418,
+      "wall_fps_incl_init": 22.36,
+      "steady_fps": 51.22,
+      "calibration_ok": true,
+      "calibration_thr": 0.2159,
+      "blink_count": 0,
+      "episode_count": 2,
+      "prolonged_events": 2,
+      "drowsiness_warnings": 0,
+      "rss_mb": 191.91,
+      "peak_rss_mb": 273.95,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 1.664,
+          "p95_ms": 2.111,
+          "max_ms": 17.125
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 11.076,
+          "p95_ms": 13.575,
+          "max_ms": 30.591
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.481,
+          "p95_ms": 0.818,
+          "max_ms": 2.324
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.124,
+          "p95_ms": 0.201,
+          "max_ms": 0.26
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.242,
+          "p95_ms": 2.026,
+          "max_ms": 3.736
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.6,
+          "p95_ms": 0.94,
+          "max_ms": 1.986
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.05,
+          "p95_ms": 0.071,
+          "max_ms": 0.145
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 19.005,
+          "p95_ms": 23.144,
+          "max_ms": 46.2
+        }
+      }
+    },
+    "Unified_EAR_Compare_headless": {
+      "mode": "ear",
+      "compare_mode": true,
+      "run_calibration": true,
+      "frames_processed": 300,
+      "faces_detected": 300,
+      "wall_sec": 6.118,
+      "wall_fps_incl_init": 49.04,
+      "steady_fps": 51.44,
+      "calibration_ok": true,
+      "calibration_thr": 0.2159,
+      "blink_count": 0,
+      "episode_count": 2,
+      "prolonged_events": 2,
+      "drowsiness_warnings": 0,
+      "rss_mb": 191.54,
+      "peak_rss_mb": 273.95,
+      "stages": {
+        "capture_ms": {
+          "count": 300,
+          "median_ms": 1.629,
+          "p95_ms": 2.047,
+          "max_ms": 16.513
+        },
+        "mediapipe_ms": {
+          "count": 300,
+          "median_ms": 10.991,
+          "p95_ms": 13.675,
+          "max_ms": 26.354
+        },
+        "roi_extract_ms": {
+          "count": 300,
+          "median_ms": 0.49,
+          "p95_ms": 0.747,
+          "max_ms": 1.128
+        },
+        "eye_preprocess_ms": {
+          "count": 300,
+          "median_ms": 0.13,
+          "p95_ms": 0.203,
+          "max_ms": 0.363
+        },
+        "hog_extract_ms": {
+          "count": 300,
+          "median_ms": 1.27,
+          "p95_ms": 1.951,
+          "max_ms": 3.025
+        },
+        "svm_predict_ms": {
+          "count": 300,
+          "median_ms": 0.615,
+          "p95_ms": 0.926,
+          "max_ms": 1.298
+        },
+        "temporal_ms": {
+          "count": 300,
+          "median_ms": 0.036,
+          "p95_ms": 0.069,
+          "max_ms": 0.137
+        },
+        "end_to_end_ms": {
+          "count": 300,
+          "median_ms": 18.759,
+          "p95_ms": 23.009,
+          "max_ms": 44.545
+        }
+      }
+    }
+  },
+  "runtime_with_hud_eyeblink8": {
+    "video": "27122013_151644_cam.avi",
+    "mode": "hybrid",
+    "frames_processed": 600,
+    "eof_reached_cleanly": false,
+    "wall_sec": 12.313,
+    "wall_fps_incl_init": 48.73,
+    "steady_fps_with_hud_1080p": 50.06,
+    "peak_rss_mb": 273.95,
+    "checks": {
+      "timestamps_strictly_monotonic": true,
+      "calibration_finished": true,
+      "calibration_ok": true,
+      "calibration_thr": 0.1693,
+      "observed_eye_states": {
+        "OPEN": 495,
+        "CLOSED": 9,
+        "UNKNOWN": 1
+      },
+      "observed_tracking_states": {
+        "TRACKING_OK": 505,
+        "TRACKING_LOST": 0
+      },
+      "blink_count": 2,
+      "episode_count": 0,
+      "alert_levels_seen": [],
+      "max_alert_level": 0,
+      "recovered_after_alert": false,
+      "letterbox_checks": [
+        {
+          "src_size": [
+            640,
+            480
+          ],
+          "target_size": [
+            1280,
+            720
+          ],
+          "rendered_shape": [
+            1280,
+            720
+          ],
+          "expected_content_size": [
+            960,
+            720
+          ],
+          "aspect_ratio_preserved": true
+        },
+        {
+          "src_size": [
+            640,
+            480
+          ],
+          "target_size": [
+            1920,
+            1080
+          ],
+          "rendered_shape": [
+            1920,
+            1080
+          ],
+          "expected_content_size": [
+            1440,
+            1080
+          ],
+          "aspect_ratio_preserved": true
+        }
+      ],
+      "resources_released_cleanly": true
+    },
+    "stages": {
+      "capture_ms": {
+        "count": 600,
+        "median_ms": 0.389,
+        "p95_ms": 0.577,
+        "max_ms": 11.252
+      },
+      "mediapipe_ms": {
+        "count": 600,
+        "median_ms": 9.206,
+        "p95_ms": 10.331,
+        "max_ms": 19.469
+      },
+      "roi_svm_ms": {
+        "count": 600,
+        "median_ms": 2.662,
+        "p95_ms": 3.41,
+        "max_ms": 11.433
+      },
+      "temporal_ms": {
+        "count": 600,
+        "median_ms": 0.047,
+        "p95_ms": 0.069,
+        "max_ms": 0.482
+      },
+      "hud_ms": {
+        "count": 600,
+        "median_ms": 5.243,
+        "p95_ms": 6.983,
+        "max_ms": 40.937
+      },
+      "letterbox_1080p_ms": {
+        "count": 600,
+        "median_ms": 0.701,
+        "p95_ms": 1.024,
+        "max_ms": 5.842
+      },
+      "total_frame_with_hud_ms": {
+        "count": 600,
+        "median_ms": 19.674,
+        "p95_ms": 22.284,
+        "max_ms": 81.874
+      }
+    }
+  },
+  "runtime_with_hud_nitymed": {
+    "video": "P1043089_720.mp4",
+    "mode": "hybrid",
+    "frames_processed": 3120,
+    "eof_reached_cleanly": true,
+    "wall_sec": 99.609,
+    "wall_fps_incl_init": 31.32,
+    "steady_fps_with_hud_1080p": 34.84,
+    "peak_rss_mb": 298.73,
+    "checks": {
+      "timestamps_strictly_monotonic": true,
+      "calibration_finished": true,
+      "calibration_ok": true,
+      "calibration_thr": 0.2159,
+      "observed_eye_states": {
+        "OPEN": 1619,
+        "CLOSED": 1239,
+        "UNKNOWN": 95
+      },
+      "observed_tracking_states": {
+        "TRACKING_OK": 2926,
+        "TRACKING_LOST": 27
+      },
+      "blink_count": 21,
+      "episode_count": 15,
+      "alert_levels_seen": [
+        1,
+        2,
+        3
+      ],
+      "max_alert_level": 3,
+      "recovered_after_alert": true,
+      "letterbox_checks": [
+        {
+          "src_size": [
+            1280,
+            720
+          ],
+          "target_size": [
+            1280,
+            720
+          ],
+          "rendered_shape": [
+            1280,
+            720
+          ],
+          "expected_content_size": [
+            1280,
+            720
+          ],
+          "aspect_ratio_preserved": true
+        },
+        {
+          "src_size": [
+            1280,
+            720
+          ],
+          "target_size": [
+            1920,
+            1080
+          ],
+          "rendered_shape": [
+            1920,
+            1080
+          ],
+          "expected_content_size": [
+            1920,
+            1080
+          ],
+          "aspect_ratio_preserved": true
+        }
+      ],
+      "resources_released_cleanly": true
+    },
+    "stages": {
+      "capture_ms": {
+        "count": 3120,
+        "median_ms": 1.71,
+        "p95_ms": 2.79,
+        "max_ms": 21.204
+      },
+      "mediapipe_ms": {
+        "count": 3120,
+        "median_ms": 10.726,
+        "p95_ms": 16.278,
+        "max_ms": 94.682
+      },
+      "roi_svm_ms": {
+        "count": 3120,
+        "median_ms": 2.881,
+        "p95_ms": 4.609,
+        "max_ms": 10.374
+      },
+      "temporal_ms": {
+        "count": 3120,
+        "median_ms": 0.049,
+        "p95_ms": 0.075,
+        "max_ms": 0.74
+      },
+      "hud_ms": {
+        "count": 3120,
+        "median_ms": 7.172,
+        "p95_ms": 12.233,
+        "max_ms": 46.124
+      },
+      "letterbox_1080p_ms": {
+        "count": 3120,
+        "median_ms": 1.011,
+        "p95_ms": 1.65,
+        "max_ms": 6.646
+      },
+      "total_frame_with_hud_ms": {
+        "count": 3120,
+        "median_ms": 26.565,
+        "p95_ms": 41.774,
+        "max_ms": 126.66
+      }
+    }
+  }
+}

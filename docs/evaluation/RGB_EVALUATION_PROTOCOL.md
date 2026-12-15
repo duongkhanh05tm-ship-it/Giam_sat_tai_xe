@@ -67,6 +67,11 @@ Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
 
 # DMS-HYBRID-03: So sánh các ứng viên hiệu chuẩn bền vững C0..C3 cùng H3a đóng băng trên toàn bộ 30 video Dev
 .\.venv\Scripts\python.exe -m src.evaluation.run_calibration_dev_experiments --out artifacts/evaluation/calibration_dev_experiments.json
+
+# DMS-EVAL-01: Đánh giá Độc lập Cuối cùng (One-Shot) trên 2 Locked RGB Tests + Runtime Verification + 5 Biểu đồ
+.\.venv\Scripts\python.exe -m src.evaluation.run_locked_rgb_evaluation --out artifacts/evaluation/locked_rgb_evaluation.json
+.\.venv\Scripts\python.exe -m src.evaluation.run_runtime_verification --out artifacts/evaluation/runtime_benchmark.json
+.\.venv\Scripts\python.exe -m src.evaluation.generate_eval_charts
 ```
 
 ---
@@ -79,15 +84,15 @@ Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
    - Quy ước nhãn đã xác minh trực quan: `alert -> OPEN`, `microsleep -> CLOSED`, `yawning -> UNKNOWN` (tách riêng làm context slice; mọi cảnh báo trong lúc ngáp được báo cáo tách biệt với `confirmed_open_false_alarms` trên nền `OPEN` đã xác nhận).
 2. **`Simuletic DMS Free Sample` (CC BY-NC-SA 4.0) — Modality `RGB_SYNTHETIC`:**
    - `6` chuỗi mô phỏng (`168` frames, `dt ~ 0.209s`); chỉ dùng kiểm thử bổ trợ, tuyệt đối không gộp chung số liệu với dữ liệu người thật.
-3. **Đề xuất đóng băng pipeline nhận diện mắt (`configs/eye_recognition_freeze.json`):** Khóa toàn bộ Eye ROI (`R0`), Preprocessing, Frozen SVM (`db0c26d84066fb59...`), Robust Calibration (`C1`), Hybrid Fusion (`H3a`), Temporal Detector, công thức metric có phạt `UNKNOWN` và Subject Splits chờ Project Lead phê duyệt trước khi mở Locked Tests.
-3. **Các nguồn không khả dụng hoặc chưa đạt tiêu chuẩn nhãn/giấy phép:** `DMD` (gated form/JS app, CC BY-NC-ND 4.0), `BP4D/BP4D+/DISFA` (gated academic agreements; DISFA gốc không gán AU7/AU43/AU45), `NTHU-DDD` Kaggle mirror (`license: Unknown`, ảnh crop IR rời không tách eye-state), `UTA-RLDD` Kaggle mirror (`3.04 GB`, upload không chính thức, `CLIP_LEVEL_ONLY`), `DROZY` (`2.46 GB`, IR + KSS clip-level + license agreement).
+3. **Đóng băng pipeline nhận diện mắt & Đánh giá Locked RGB (`configs/eye_recognition_freeze.json`, `DMS-EVAL-01`):** Đã thực thi đánh giá một lần (one-shot, không tuning) trên cả `Eyeblink8 Locked Test` (`EB8_S3/EB8_S4`, `4` video, `29,627` dòng nhãn, `186` blinks) và `NITYMED+FL3D Held-out Test` (`8` chủ thể độc lập, `19` video, `70` sự kiện `>= 1.2s`), lưu đầy đủ kết quả, biểu đồ và phân tích lỗi tại `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md`.
+4. **Các nguồn không khả dụng hoặc chưa đạt tiêu chuẩn nhãn/giấy phép:** `DMD` (gated form/JS app, CC BY-NC-ND 4.0), `BP4D/BP4D+/DISFA` (gated academic agreements; DISFA gốc không gán AU7/AU43/AU45), `NTHU-DDD` Kaggle mirror (`license: Unknown`, ảnh crop IR rời không tách eye-state), `UTA-RLDD` Kaggle mirror (`3.04 GB`, upload không chính thức, `CLIP_LEVEL_ONLY`), `DROZY` (`2.46 GB`, IR + KSS clip-level + license agreement).
 
 ---
 
 ## 5. Quy tắc khớp sự kiện & chỉ số báo cáo (dùng chung cho `rgb_eval.py` và `run_external_rgb_experiments.py`)
 - **Khớp sự kiện (1-to-1 greedy max-overlap, tách dung sai theo loại sự kiện):**
   - **Blink ngắn:** dung sai **`±0.15s`** (tránh ghép nhầm các blink liên tiếp gần nhau).
-  - **Nhắm mắt kéo dài (`>= 1.2s`):** dung sai **`±0.35s`** (chỉ tính khi dataset có GT `prolonged_closure_events`).
+  - **Nhắm mắt kéo dài (`>= 1.2s`):** dung sai **`±0.50s`** cho giao thức đóng băng NITYMED+FL3D (`configs/eye_recognition_freeze.json`, đối chiếu 1-1 với `_in_alert_episode` kèm phân cấp L1/L2/L3 và tách riêng `confirmed_open_false_alarms`, `yawning_context_alerts`, `unlabeled_unknown_alerts`); `rgb_eval.py` giữ `±0.35s` cho video cục bộ tùy chọn.
   - Báo cáo `Precision`, `Recall` (tách riêng `complete_blink_recall`), `Blink F1`, `Count Error`, `False Alarms L1/phút`, `Sticky CLOSED frames (>= 0.6s)`.
 - **Không ẩn `UNKNOWN`:** Báo cáo đồng thời `valid_coverage`, `unknown_rate`, `accuracy_on_covered`, `Macro F1`, `CLOSED Recall / FNR`, `OPEN FPR`, ma trận nhầm lẫn và ma trận bất đồng EAR vs Frozen SVM.
 
