@@ -20,12 +20,21 @@
 | 5b. Giao diện Desktop Giám sát Tài xế PySide6 (5 màn hình & Launcher trực tiếp) | `DMS-UI-01` | Chấp nhận có điều kiện (`cb494ac`) | `DMS_UI_01_CONDITIONAL_ACCEPTED` | `src/monitoring_engine.py`, `src/ui/*`, `run.bat` (mở trực tiếp PySide6), `setup.bat` (kiểm tra PySide6), `artifacts/evaluation/ui_runtime_benchmark.json`, `artifacts/ui_screenshots/01..08_*.png`, `tests/test_dms_ui_01.py` (128/128 tests PASS) |
 | 5c. Tiếp quản và kiểm chứng hệ thống | `DMS-HANDOVER-QA-01` | Đã duyệt kèm cảnh báo (`a549c97`) | `DMS_HANDOVER_QA_01_ACCEPTED_WITH_WARNINGS` | [Báo cáo QA](docs/evaluation/HANDOVER_QA_01.md), [ảnh thật](artifacts/ui_screenshots/handover/), 152 test |
 | 5d. Thiết kế lại desktop và đo hiệu năng | `DMS-UI-02` | Chờ review trên `dms-ui-02` | `DMS_UI_02_READY_FOR_REVIEW` | [Kiểm chứng UI-02](docs/evaluation/DMS_UI_02.md), [ảnh giao diện](artifacts/ui_screenshots/ui_02/README.md) |
-| 5e. Mở camera và chuẩn bị trình diễn | `DMS-DEMO-01` | Chờ review trên `dms-demo-01` | `DMS_DEMO_01_READY_FOR_REVIEW` | [Số đo webcam](docs/evaluation/DMS_DEMO_01.md), [6 video Dev cục bộ](data/demo_videos/README.md) |
+| 5e. Mở camera và chuẩn bị trình diễn | `DMS-DEMO-01` | Đã duyệt kèm cảnh báo (`3567f7e`) | `DMS_DEMO_01_ACCEPTED_WITH_WARNINGS` | [Số đo webcam](docs/evaluation/DMS_DEMO_01.md), [6 video Dev cục bộ](data/demo_videos/README.md) |
+| 5f. Tổng hợp bằng chứng khoa học cho báo cáo học phần | `DMS-REPORT-EVIDENCE-01` | Chờ review trên `dms-report-evidence-01` | `DMS_REPORT_EVIDENCE_01_READY_FOR_REVIEW` | [Thông số và kết quả thực nghiệm](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) |
 | 6. Kiểm thử tích hợp cuối cùng, UAT webcam/loa vật lý & Báo cáo học phần | *(Chưa giao)* | Chưa bắt đầu | — | UAT trực tiếp của Owner & báo cáo bảo vệ Nhóm 13 |
 
 ## Ghi chú gần nhất (`2026-12-15`)
 
-### DMS-DEMO-01 · Chờ review
+### DMS-REPORT-EVIDENCE-01 · Chờ review
+
+- [Tài liệu khoa học Nhóm 13](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) dùng baseline `3567f7e`. Tách MRL IR, video RGB Dev/Test, dữ liệu mô phỏng và sai số góc đầu. Với NITYMED + FL3D Test, Hybrid đúng 15.173/15.746 khung đã quyết định (96,36%) hoặc 15.173/16.171 khung có nhãn khi tính cả UNKNOWN (93,83%).
+- [Mốc demo](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md#demo) gồm sáu video có nguồn và năm đoạn Dev kiểm tra ngắn. Khi bật R05 ở video 06, khung 1641–1649 ghi nguồn EYE cấp 1 dù mắt OPEN và bằng chứng nhắm bằng 0. Đã ghi nhận giới hạn, không thay mã.
+- [Số đo startup](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md#kiem-thu) tách hình Qt, nạp mô hình, suy luận và chốt C1. Chưa xác minh độ trễ hiển thị và âm thanh vật lý. 13/13 SHA-256 khớp baseline. Sử dụng kết quả hồi quy 180/180 đã lưu của DEMO-01.
+
+### DMS-DEMO-01 · Đã duyệt kèm cảnh báo
+
+Project Lead duyệt `3567f7e` trên `dms-demo-01` với trạng thái `DMS_DEMO_01_ACCEPTED_WITH_WARNINGS`. Còn độ trễ khởi tạo MediaPipe và chưa đo độ trễ hiển thị vật lý. Hình xem trước xuất hiện trước khi có suy luận và hiệu chuẩn.
 
 - Webcam 0, Qt offscreen, MSMF trước 27,44 / 23,80 giây đến hình đầu tiên, sau 1,14 / 0,70 giây. Có hình xem trước trong khi nạp mô hình. Cả hai lượt cuối hiệu chuẩn thành công. MediaPipe có lần vẫn mất hơn 10 giây. Không chọn DirectShow do lỗi đọc.
 - Tạo `data/demo_videos/` với 6 bản sao Dev nguyên gốc ngoài Git. [Biên bản](docs/evaluation/DMS_DEMO_01.md) ghi nhận 180/180 test và 13/13 SHA-256 khớp UI-02 `762c758`.
