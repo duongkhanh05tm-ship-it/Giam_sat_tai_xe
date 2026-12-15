@@ -1,5 +1,8 @@
 # PROGRESS — Theo dõi tiến độ dự án Giam_Sat_Tai_Xe (Nhóm 13)
 
+**`DMS_IMPLEMENTATION_FROZEN_FOR_REPORT` · 15/12/2026**
+
+Đóng băng phần mềm tại `3567f7e`. Project Lead đã duyệt [Thông số và kết quả thực nghiệm](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) tại `3d1ffd6` trên `dms-report-evidence-01` làm nguồn tham chiếu chính để Nhóm 13 viết báo cáo học phần Học máy và chuẩn bị bảo vệ.
 | Giai đoạn | Mã nhiệm vụ | Trạng thái | Checkpoint | Sản phẩm chính |
 |---|---|---|---|---|
 | 1. Nghiên cứu mã nguồn mở & kiểm toán môi trường | `DMS-RESEARCH-01` | Hoàn thành (đã duyệt có điều chỉnh R01–R08) | `DMS_RESEARCH_01_ACCEPTED_WITH_CORRECTIONS` | `docs/research/REPOSITORY_REVIEW.md` |
@@ -19,14 +22,16 @@
 | 5a. Ước lượng Hướng đầu, Phát hiện Mất tập trung & Phân xử Cảnh báo Thống nhất | `DMS-POSE-01` | Chấp nhận có điều kiện (`96a5f98`) | `DMS_POSE_01_CONDITIONAL_ACCEPTED` | `src/head_pose.py`, `configs/head_pose_freeze.json`, `src/evaluation/run_head_pose_dev_evaluation.py`, `artifacts/evaluation/head_pose_*.json`, `docs/evaluation/HEAD_POSE_EVALUATION.md`, tích hợp `alert_system.py`/`hud.py`/`pipeline.py`/`session_logger.py`, `tests/test_dms_pose_01.py` (119/119 tests PASS) |
 | 5b. Giao diện Desktop Giám sát Tài xế PySide6 (5 màn hình & Launcher trực tiếp) | `DMS-UI-01` | Chấp nhận có điều kiện (`cb494ac`) | `DMS_UI_01_CONDITIONAL_ACCEPTED` | `src/monitoring_engine.py`, `src/ui/*`, `run.bat` (mở trực tiếp PySide6), `setup.bat` (kiểm tra PySide6), `artifacts/evaluation/ui_runtime_benchmark.json`, `artifacts/ui_screenshots/01..08_*.png`, `tests/test_dms_ui_01.py` (128/128 tests PASS) |
 | 5c. Tiếp quản và kiểm chứng hệ thống | `DMS-HANDOVER-QA-01` | Đã duyệt kèm cảnh báo (`a549c97`) | `DMS_HANDOVER_QA_01_ACCEPTED_WITH_WARNINGS` | [Báo cáo QA](docs/evaluation/HANDOVER_QA_01.md), [ảnh thật](artifacts/ui_screenshots/handover/), 152 test |
-| 5d. Thiết kế lại desktop và đo hiệu năng | `DMS-UI-02` | Chờ review trên `dms-ui-02` | `DMS_UI_02_READY_FOR_REVIEW` | [Kiểm chứng UI-02](docs/evaluation/DMS_UI_02.md), [ảnh giao diện](artifacts/ui_screenshots/ui_02/README.md) |
+| 5d. Thiết kế lại desktop và đo hiệu năng | `DMS-UI-02` | Đã duyệt kèm cảnh báo (`762c758`) | `DMS_UI_02_ACCEPTED_WITH_WARNINGS` | [Kiểm chứng UI-02](docs/evaluation/DMS_UI_02.md), [ảnh giao diện](artifacts/ui_screenshots/ui_02/README.md) |
 | 5e. Mở camera và chuẩn bị trình diễn | `DMS-DEMO-01` | Đã duyệt kèm cảnh báo (`3567f7e`) | `DMS_DEMO_01_ACCEPTED_WITH_WARNINGS` | [Số đo webcam](docs/evaluation/DMS_DEMO_01.md), [6 video Dev cục bộ](data/demo_videos/README.md) |
-| 5f. Tổng hợp bằng chứng khoa học cho báo cáo học phần | `DMS-REPORT-EVIDENCE-01` | Chờ review trên `dms-report-evidence-01` | `DMS_REPORT_EVIDENCE_01_READY_FOR_REVIEW` | [Thông số và kết quả thực nghiệm](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) |
+| 5f. Tổng hợp bằng chứng khoa học cho báo cáo học phần | `DMS-REPORT-EVIDENCE-01` | Đã duyệt kèm cảnh báo (`3d1ffd6`) | `DMS_REPORT_EVIDENCE_01_ACCEPTED_WITH_WARNINGS` | [Thông số và kết quả thực nghiệm](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) |
 | 6. Kiểm thử tích hợp cuối cùng, UAT webcam/loa vật lý & Báo cáo học phần | *(Chưa giao)* | Chưa bắt đầu | — | UAT trực tiếp của Owner & báo cáo bảo vệ Nhóm 13 |
 
 ## Ghi chú gần nhất (`2026-12-15`)
 
-### DMS-REPORT-EVIDENCE-01 · Chờ review
+### DMS-REPORT-EVIDENCE-01 · Đã duyệt kèm cảnh báo
+
+R05 vẫn tắt mặc định do có trường hợp gán sai nguồn cảnh báo. Chưa đánh giá riêng mắt híp và chưa xác minh Precision, Recall, F1 theo sự kiện mất tập trung.
 
 - [Tài liệu khoa học Nhóm 13](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md) dùng baseline `3567f7e`. Tách MRL IR, video RGB Dev/Test, dữ liệu mô phỏng và sai số góc đầu. Với NITYMED + FL3D Test, Hybrid đúng 15.173/15.746 khung đã quyết định (96,36%) hoặc 15.173/16.171 khung có nhãn khi tính cả UNKNOWN (93,83%).
 - [Mốc demo](docs/report/THONG_SO_VA_KET_QUA_THUC_NGHIEM.md#demo) gồm sáu video có nguồn và năm đoạn Dev kiểm tra ngắn. Khi bật R05 ở video 06, khung 1641–1649 ghi nguồn EYE cấp 1 dù mắt OPEN và bằng chứng nhắm bằng 0. Đã ghi nhận giới hạn, không thay mã.
@@ -39,12 +44,12 @@ Project Lead duyệt `3567f7e` trên `dms-demo-01` với trạng thái `DMS_DEMO
 - Webcam 0, Qt offscreen, MSMF trước 27,44 / 23,80 giây đến hình đầu tiên, sau 1,14 / 0,70 giây. Có hình xem trước trong khi nạp mô hình. Cả hai lượt cuối hiệu chuẩn thành công. MediaPipe có lần vẫn mất hơn 10 giây. Không chọn DirectShow do lỗi đọc.
 - Tạo `data/demo_videos/` với 6 bản sao Dev nguyên gốc ngoài Git. [Biên bản](docs/evaluation/DMS_DEMO_01.md) ghi nhận 180/180 test và 13/13 SHA-256 khớp UI-02 `762c758`.
 
-### DMS-UI-02 · Chờ review
+### DMS-UI-02 · Đã duyệt kèm cảnh báo
 
 - Đã thiết kế lại 5 màn hình. Viền mắt Muted Teal `#65B8A6` ở 72%, đồng bộ khung camera và ROI, không đổi màu theo chớp mắt thường. [Ảnh trước và sau](artifacts/ui_screenshots/ui_02/README.md).
 - [Hồi quy cuối](artifacts/evaluation/ui_02/verification.json) đạt 175/175 trong 72,015 giây. `pip check` không có xung đột, 13/13 SHA-256 khớp `a549c97`. Đối chiếu đại diện CLI và desktop khớp 3.578/3.578 khung Dev.
 - **PARTIAL** · Owner yêu cầu dừng benchmark. Windows Native UI-02 lưu được 11/24 lượt, vòng đầu 720p đạt 22,68–29,60 FPS. **WARNING** về mục tiêu 30 FPS và một số lần khởi động 7–10 giây. Xem [biên bản bàn giao](docs/evaluation/DMS_UI_02.md).
-- Không chạy thêm soak, đối chiếu đủ 36 video hoặc UAT webcam/loa. Độ trễ cảnh báo thực tế chưa kiểm chứng. Chờ Project Lead và Owner review.
+- Không chạy thêm soak, đối chiếu đủ 36 video hoặc UAT webcam/loa. Độ trễ cảnh báo thực tế chưa kiểm chứng.
 
 ### DMS-HANDOVER-QA-01 · Đã duyệt kèm cảnh báo
 
