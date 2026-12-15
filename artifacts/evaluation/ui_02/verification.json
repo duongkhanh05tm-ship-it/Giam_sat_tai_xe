@@ -1,0 +1,58 @@
+{
+  "baseline": "a549c97b64be44a158db63bc5b12fdbd303bf121",
+  "python": "3.12.8",
+  "platform": "Windows",
+  "packages": {
+    "PySide6": "6.12.1",
+    "opencv-contrib-python": "5.1.0.95",
+    "mediapipe": "1.3.0",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.10.0",
+    "scikit-image": "0.26.0",
+    "sounddevice": "0.5.6",
+    "matplotlib": "3.11.2",
+    "psutil": "7.2.2"
+  },
+  "regression": {
+    "command": "python -m unittest discover -s tests -p \"test_*.py\" -v",
+    "QT_QPA_PLATFORM": "offscreen",
+    "tests": 175,
+    "duration_sec": 72.015,
+    "result": "OK",
+    "skipped": 0
+  },
+  "pip_check": "No broken requirements found.",
+  "launcher": {
+    "unmodified": [
+      "run.bat",
+      "setup.bat"
+    ],
+    "standalone_launch_repeated": false,
+    "setup_run": false
+  },
+  "integrity": {
+    "reference": "tests/test_dms_ui_01.py at baseline, FROZEN_ARTIFACTS_SHA256",
+    "matched": 13,
+    "sha256": {
+      "configs/eye_recognition_freeze.json": "d44898391c27b5e595d4984701cb6841653c3454184dc111ad31b1be361262e3",
+      "configs/baseline_config.json": "64c1fdc096212a08d6aeaffc824ba9f94583b6c4ca3f16c206a24cee19d7859b",
+      "configs/head_pose_freeze.json": "d728f2cd9b0c6e71af359ea44e93148a38676a53dddc1e3f729b75c8650d57ff",
+      "models/eye_state_svm.joblib": "db0c26d84066fb596d2fc1bd28a849b31c27937d29279ab20f3a3650d5b136b5",
+      "models/eye_state_svm.metadata.json": "bc44030c9e4aabf31b58ff23b4ee3aebd8831adc62481da95e216040c9489b04",
+      "models/face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "src/eye_roi.py": "61ac18232588d497f36e2aebff7316a481999da7b122fcce8f3679381e5edc38",
+      "src/eye_preprocessing.py": "5966aae2d5a23c9e82da5ea7333923d31260f107d286428ebf7798928c10680b",
+      "src/calibration.py": "be13601ccbbb026cd999556f040e0092c5ec1ee3bb854d1243a73baec0869f02",
+      "src/eye_fusion.py": "7ed53dfd33e6ce585a25ca881b23b57d2553e5eb31ffd34201e5eb27cec5806d",
+      "src/temporal_detector.py": "189f4b5800d9a1dce26e413cf469258f2dd2aa9a1b47ce8073f17205fb16ce3e",
+      "src/svm_eye_classifier.py": "b8c0b4a7caef6a68761b24424c9fbd02b9691975716837ef68f5b4532705c937",
+      "src/head_pose.py": "970d5fa525eebd0f66b5c03383493186f4cc511c4a4f94ac5007811e87af6a68"
+    }
+  },
+  "excluded": [
+    "physical UAT",
+    "full 36-file video parity",
+    "soak",
+    "Locked evaluation"
+  ]
+}

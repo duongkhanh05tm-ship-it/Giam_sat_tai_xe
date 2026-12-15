@@ -1,126 +1,169 @@
-"""Screens 3 & 4: Session History & Statistics views (async CSV loading, Matplotlib charts)."""
-
+"""Session browser and plots over the bounded, asynchronously loaded CSV summaries."""
 from __future__ import annotations
 
-import os
+from datetime import datetime
 from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QComboBox,
-    QFileDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
+    QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QSizePolicy,
+    QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from src.ui.icons import make_vector_icon
 from src.ui.theme import TOKENS
-from src.ui.widgets import MetricCard, StatusBadge
+from src.ui.widgets import (
+    MetricCard, Selector, StatusBadge, button, divider, format_duration, icon_label,
+    label, panel, vertical_scroll,
+)
 from src.ui.worker import SessionHistoryLoader, SessionHistoryRecord
 
 
-class HistoryView(QWidget):
-    """Screen 3: Historical CSV session table, detail inspection, folder open & report export."""
+def _time(record):
+    if not record.created_at:
+        return "Chưa rõ thời điểm"
+    try:
+        return datetime.fromisoformat(record.created_at).strftime("%d/%m/%Y  %H:%M:%S")
+    except ValueError:
+        return record.created_at
 
+
+def _source(record):
+    return {"webcam": "Camera", "video": "Video"}.get(record.source_type, "Khác")
+
+
+def _summary(record):
+    return "\n".join((
+        f"Phiên {record.session_id}",
+        f"Thời điểm bắt đầu  ·  {_time(record)}",
+        f"Nguồn  ·  {_source(record)}",
+        f"Chế độ  ·  {record.active_mode.upper()}",
+        f"Thời lượng  ·  {record.duration_sec:.1f} giây",
+        f"Số mẫu nhật ký  ·  {record.row_count}",
+        f"Mẫu theo dõi được  ·  {record.tracking_ok_pct:.1f}%",
+        f"Số lần chớp mắt  ·  {record.blink_count}",
+        f"Sự kiện mắt  ·  {record.eye_episodes}",
+        f"Sự kiện hướng đầu  ·  {record.head_episodes}",
+        f"Mẫu cảnh báo mắt cấp 1 / 2 / 3  ·  {record.l1_rows} / {record.l2_rows} / {record.l3_rows}",
+        f"Mẫu cảnh báo hướng đầu  ·  {record.head_warn_rows}",
+        f"Tệp  ·  {Path(record.csv_path).name}",
+    )) + "\n"
+
+
+def _empty_state(icon, title, hint):
+    container, box = panel()
+    box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    for item in (icon_label(icon, 40), label(title, "heading"), label(hint, "caption", wrap=True)):
+        box.addWidget(item, alignment=Qt.AlignmentFlag.AlignHCenter)
+    return container
+
+
+class HistoryView(QWidget):
     records_updated = Signal(list)
 
-    def __init__(self, log_dir: str | Path = "logs", parent: QWidget | None = None) -> None:
+    def __init__(self, log_dir: str | Path = "logs", parent=None):
         super().__init__(parent)
         self._log_dir = Path(log_dir)
         self._records: list[SessionHistoryRecord] = []
+        self._visible_records = []
         self._loader: SessionHistoryLoader | None = None
         self._build_ui()
 
-    def _build_ui(self) -> None:
+    def _build_ui(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
-
+        root.setContentsMargins(22, 0, 22, 20)
+        root.setSpacing(16)
         bar = QHBoxLayout()
-        title = QLabel("Lịch sử phiên giám sát (logs/session_*.csv)")
-        title.setProperty("heading", True)
-        self.status_badge = StatusBadge("Chưa tải", "muted")
-        self.refresh_btn = QPushButton("Làm mới")
-        self.refresh_btn.setIcon(make_vector_icon("refresh"))
-        self.refresh_btn.clicked.connect(self.reload_async)
-        self.open_dir_btn = QPushButton("Mở thư mục logs")
-        self.open_dir_btn.clicked.connect(self._open_log_folder)
-        self.export_btn = QPushButton("Xuất tóm tắt phiên…")
+        bar.setSpacing(10)
+        self.source_filter = Selector("Lọc theo nguồn")
+        self.source_filter.setMinimumWidth(160)
+        for text, key in (("Tất cả nguồn", None), ("Camera", "webcam"), ("Video", "video")):
+            self.source_filter.addItem(text, key)
+        self.source_filter.currentIndexChanged.connect(self._filter)
+        self.status_badge = StatusBadge("Chưa tải")
+        self.refresh_btn = button("Làm mới", self.reload_async, "refresh")
+        self.open_dir_btn = button("Mở thư mục", self._open_log_folder, "folder")
+        self.export_btn = button("Xuất tóm tắt", self._export_selected_summary, "export", "primary")
         self.export_btn.setEnabled(False)
-        self.export_btn.clicked.connect(self._export_selected_summary)
-
-        bar.addWidget(title)
+        bar.addWidget(self.source_filter)
         bar.addWidget(self.status_badge)
-        bar.addStretch(1)
-        bar.addWidget(self.refresh_btn)
-        bar.addWidget(self.open_dir_btn)
-        bar.addWidget(self.export_btn)
+        bar.addStretch()
+        for control in (self.refresh_btn, self.open_dir_btn, self.export_btn):
+            bar.addWidget(control)
         root.addLayout(bar)
 
-        body = QHBoxLayout()
-        body.setSpacing(12)
-
-        self.table = QTableWidget(0, 8)
-        self.table.setHorizontalHeaderLabels([
-            "Thời điểm bắt đầu",
-            "Nguồn",
-            "Chế độ",
-            "Thời lượng (s)",
-            "Chớp mắt",
-            "SK Mắt",
-            "SK Đầu",
-            "Theo dõi OK (%)",
-        ])
+        self.pages = QStackedWidget()
+        self.empty = _empty_state("history", "Chưa có phiên phù hợp",
+                                  "Chọn nguồn khác hoặc bật ghi nhật ký trong Cài đặt rồi chạy một phiên.")
+        self.pages.addWidget(self.empty)
+        content = QWidget()
+        body = QHBoxLayout(content)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(14)
+        self.table = QTableWidget(0, 5)
+        self.table.setAccessibleName("Danh sách phiên giám sát")
+        self.table.setHorizontalHeaderLabels(["Bắt đầu", "Nguồn", "Thời lượng", "Sự kiện mắt", "Sự kiện đầu"])
+        self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for c in range(1, 8):
-            self.table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(46)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
-        body.addWidget(self.table, stretch=7)
-
-        detail_card = QFrame()
-        detail_card.setProperty("card", True)
-        detail_card.setMinimumWidth(275)
-        detail_card.setMaximumWidth(340)
-        d_lay = QVBoxLayout(detail_card)
-        d_lay.setContentsMargins(12, 12, 12, 12)
-        d_lay.setSpacing(8)
-        d_title = QLabel("Chi tiết phiên đã chọn")
-        d_title.setProperty("heading", True)
-        self.detail_lbl = QLabel("Chọn một phiên trong bảng để xem chi tiết.")
-        self.detail_lbl.setWordWrap(True)
-        self.detail_lbl.setProperty("mono", True)
-        self.detail_lbl.setStyleSheet(f"font-size: 12px; color: {TOKENS.text_secondary}; background: transparent;")
-        d_lay.addWidget(d_title)
-        d_lay.addWidget(self.detail_lbl)
-        d_lay.addStretch(1)
-        body.addWidget(detail_card, stretch=3)
-
-        root.addLayout(body, stretch=1)
+        body.addWidget(self.table, 1)
+        card, detail = panel(padding=16, spacing=10)
+        self.detail_time = label("—", "heading")
+        detail.addWidget(self.detail_time)
+        self.detail_source = label("—", "caption")
+        detail.addWidget(self.detail_source)
+        detail.addWidget(divider())
+        metrics = QGridLayout()
+        metrics.setVerticalSpacing(15)
+        self.metrics = []
+        for i, (title, icon) in enumerate((("Thời lượng", "timer"), ("Chớp mắt", "eye"),
+                                           ("Sự kiện mắt", "alert"), ("Sự kiện đầu", "face"))):
+            metric = MetricCard(title, icon=icon, grouped=True)
+            metrics.addWidget(metric, i // 2, i % 2)
+            self.metrics.append(metric)
+        detail.addLayout(metrics)
+        detail.addWidget(divider())
+        detail.addWidget(label("Mẫu nhật ký", "heading"))
+        self.sample_values = []
+        for name in ("Tổng số mẫu", "Theo dõi được", "Mắt cấp 1 / 2 / 3", "Cảnh báo hướng đầu"):
+            row = QHBoxLayout()
+            row.addWidget(label(name, "caption"), 1)
+            value = label("—", "mono")
+            row.addWidget(value)
+            self.sample_values.append(value)
+            detail.addLayout(row)
+        detail.addStretch()
+        detail.addWidget(divider())
+        detail.addWidget(label("Tệp dữ liệu", "caption"))
+        self.filename = label("", "body", wrap=True)
+        self.filename.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        detail.addWidget(self.filename)
+        scroll = vertical_scroll(card)
+        scroll.setFixedWidth(304)
+        body.addWidget(scroll)
+        self.pages.addWidget(content)
+        root.addWidget(self.pages, 1)
+        root.addWidget(label("Hiển thị tối đa 100 phiên gần nhất. Tỷ lệ theo dõi tính trên số mẫu đã ghi.", "caption"))
 
     @property
-    def records(self) -> list[SessionHistoryRecord]:
+    def records(self):
         return list(self._records)
 
-    def reload_async(self) -> None:
+    def reload_async(self):
         if self._loader is not None:
             return
-        self.status_badge.set_badge("Đang tải nhật ký…", "accent")
+        self.status_badge.set_badge("Đang tải…", "accent")
         self.refresh_btn.setEnabled(False)
         loader = SessionHistoryLoader(self._log_dir, parent=self)
         loader.loaded.connect(self.set_records)
@@ -130,244 +173,248 @@ class HistoryView(QWidget):
         self._loader = loader
         loader.start()
 
-    def cancel_loading(self) -> bool:
+    def cancel_loading(self):
         if self._loader is None:
             return True
         self._loader.requestInterruption()
         return self._loader.wait(1000)
 
-    def _loading_finished(self) -> None:
+    def _loading_finished(self):
         self._loader = None
         self.refresh_btn.setEnabled(True)
 
-    def set_records(self, records: list[SessionHistoryRecord]) -> None:
+    def set_records(self, records):
+        self.status_badge.setToolTip("")
         self._records = list(records)
+        self._filter()
         self.records_updated.emit(self._records)
-        self.refresh_btn.setEnabled(True)
-        self.table.setRowCount(0)
-        if not self._records:
-            self.status_badge.set_badge("Chưa có phiên nào", "muted")
-            self.detail_lbl.setText("Thư mục logs hiện chưa có tệp session_*.csv nào.\nHãy chạy một phiên giám sát hoặc phân tích video.")
-            self.export_btn.setEnabled(False)
-            return
 
-        self.status_badge.set_badge(f"{len(self._records)} phiên", "ok")
-        self.table.setRowCount(len(self._records))
-        for r_idx, rec in enumerate(self._records):
-            vals = [
-                rec.created_at or rec.session_id,
-                "Camera" if rec.source_type == "webcam" else ("Video" if rec.source_type == "video" else rec.source_type),
-                rec.active_mode.upper(),
-                f"{rec.duration_sec:.1f}",
-                str(rec.blink_count),
-                str(rec.eye_episodes),
-                str(rec.head_episodes),
-                f"{rec.tracking_ok_pct:.1f}%",
-            ]
-            for c_idx, txt in enumerate(vals):
-                item = QTableWidgetItem(txt)
-                if c_idx >= 3:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                self.table.setItem(r_idx, c_idx, item)
-        self.table.selectRow(0)
-
-    def _on_load_failed(self, msg: str) -> None:
-        self.refresh_btn.setEnabled(True)
-        self.status_badge.set_badge("Lỗi đọc logs", "l3")
-        self.detail_lbl.setText(f"Không thể đọc thư mục nhật ký:\n{msg}")
-
-    def _on_selection_changed(self) -> None:
+    def _selected(self):
         rows = self.table.selectionModel().selectedRows()
-        if not rows or rows[0].row() >= len(self._records):
-            self.export_btn.setEnabled(False)
-            return
-        rec = self._records[rows[0].row()]
-        self.export_btn.setEnabled(True)
-        self.detail_lbl.setText(
-            f"Mã phiên     : {rec.session_id}\n"
-            f"Thời điểm    : {rec.created_at}\n"
-            f"Loại nguồn   : {rec.source_type}\n"
-            f"Chế độ       : {rec.active_mode.upper()}\n"
-            f"Thời lượng   : {rec.duration_sec:.1f}s ({rec.row_count} dòng log)\n"
-            f"Theo dõi OK  : {rec.tracking_ok_pct:.1f}%\n"
-            f"Chớp mắt     : {rec.blink_count}\n"
-            f"SK Mắt (L1+) : {rec.eye_episodes}\n"
-            f"SK Hướng đầu : {rec.head_episodes}\n"
-            f"Mẫu L1/L2/L3 : {rec.l1_rows} / {rec.l2_rows} / {rec.l3_rows}\n"
-            f"Mẫu lệch đầu : {rec.head_warn_rows}\n"
-            f"Tệp CSV      : {Path(rec.csv_path).name}"
-        )
+        if rows and rows[0].row() < len(self._visible_records):
+            return self._visible_records[rows[0].row()]
+        return None
 
-    def _open_log_folder(self) -> None:
-        self._log_dir.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._log_dir.resolve())))
+    def _filter(self):
+        selected = self._selected()
+        source = self.source_filter.currentData()
+        self._visible_records = [r for r in self._records if not source or r.source_type == source]
+        count = len(self._visible_records)
+        self.status_badge.set_badge(f"{count} phiên", "accent" if count else "muted")
+        self.pages.setCurrentIndex(1 if count else 0)
+        with QSignalBlocker(self.table):
+            self.table.clearContents()
+            self.table.setRowCount(count)
+            index = 0
+            for row, record in enumerate(self._visible_records):
+                if selected and record.csv_path == selected.csv_path:
+                    index = row
+                values = (_time(record), _source(record), format_duration(record.duration_sec),
+                          str(record.eye_episodes), str(record.head_episodes))
+                for col, value in enumerate(values):
+                    cell = QTableWidgetItem(value)
+                    cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    self.table.setItem(row, col, cell)
+            if count:
+                self.table.selectRow(index)
+        self._on_selection_changed()
 
-    def _export_selected_summary(self) -> None:
-        rows = self.table.selectionModel().selectedRows()
-        if not rows or rows[0].row() >= len(self._records):
+    def _on_load_failed(self, message):
+        self.status_badge.set_badge("Lỗi đọc nhật ký", "l3")
+        self.status_badge.setToolTip(message)
+
+    def _on_selection_changed(self):
+        rec = self._selected()
+        self.export_btn.setEnabled(rec is not None)
+        if rec is None:
             return
-        rec = self._records[rows[0].row()]
-        dest, _ = QFileDialog.getSaveFileName(
-            self,
-            "Xuất báo cáo tóm tắt phiên",
-            f"{rec.session_id}_summary.txt",
-            "Text (*.txt)",
-        )
-        if not dest:
-            return
+        self.detail_time.setText(_time(rec))
+        self.detail_source.setText(f"{_source(rec)}  ·  {rec.active_mode.upper()}")
+        values = (format_duration(rec.duration_sec), rec.blink_count, rec.eye_episodes, rec.head_episodes)
+        for metric, value in zip(self.metrics, values):
+            metric.set_value(str(value))
+        samples = (rec.row_count, f"{rec.tracking_ok_pct:.1f}%",
+                   f"{rec.l1_rows} / {rec.l2_rows} / {rec.l3_rows}", rec.head_warn_rows)
+        for widget, value in zip(self.sample_values, samples):
+            widget.setText(str(value))
+        self.filename.setText(Path(rec.csv_path).name)
+        self.filename.setToolTip(rec.csv_path)
+
+    def _open_log_folder(self):
         try:
-            Path(dest).write_text(self.detail_lbl.text() + "\n", encoding="utf-8")
+            self._log_dir.mkdir(parents=True, exist_ok=True)
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._log_dir.resolve()))):
+                raise OSError("Không mở được thư mục.")
         except OSError as exc:
-            self.status_badge.set_badge(f"Lỗi xuất báo cáo: {exc}", "l3")
+            self.status_badge.set_badge("Lỗi mở thư mục", "l3")
+            self.status_badge.setToolTip(str(exc))
+
+    def _export_selected_summary(self):
+        record = self._selected()
+        if record is None:
+            return
+        dest, _ = QFileDialog.getSaveFileName(self, "Xuất tóm tắt phiên",
+                                              f"{Path(record.csv_path).stem}_tom_tat.txt", "Văn bản (*.txt)")
+        if dest:
+            try:
+                Path(dest).write_text(_summary(record), encoding="utf8")
+                self.status_badge.set_badge("Đã xuất tệp", "ok")
+            except OSError as exc:
+                self.status_badge.set_badge("Lỗi xuất tệp", "l3")
+                self.status_badge.setToolTip(str(exc))
 
 
 class StatisticsView(QWidget):
-    """Screen 4: Real-log session statistics & Matplotlib EAR/Head-Pose timelines (zero fake data)."""
+    """One reusable figure. Global cards and per-session plots have explicit scopes."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent=None):
         super().__init__(parent)
         self._records: list[SessionHistoryRecord] = []
-        self._build_ui()
-
-    def _build_ui(self) -> None:
+        self._plotted = None
+        self._draw_pending = False
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
-
-        top = QHBoxLayout()
-        title = QLabel("Thống kê phiên & Biểu đồ chuỗi thời gian")
-        title.setProperty("heading", True)
-        self.session_combo = QComboBox()
-        self.session_combo.setMinimumWidth(240)
+        root.setContentsMargins(22, 0, 22, 18)
+        root.setSpacing(12)
+        self.scope = label("Tất cả phiên", "heading")
+        root.addWidget(self.scope)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.k_duration = MetricCard("Tổng thời lượng", icon="timer")
+        self.k_avail = MetricCard("Theo dõi TB mỗi phiên", icon="eye")
+        self.k_alerts = MetricCard("Sự kiện mắt", icon="alert")
+        self.k_head = MetricCard("Sự kiện hướng đầu", icon="face")
+        for metric in (self.k_duration, self.k_avail, self.k_alerts, self.k_head):
+            row.addWidget(metric, 1)
+        root.addLayout(row)
+        selection = QHBoxLayout()
+        selection.addWidget(label("Chi tiết phiên", "heading"))
+        self.detail = label("", "caption")
+        selection.addWidget(self.detail)
+        selection.addStretch()
+        self.session_combo = Selector("Phiên hiển thị")
+        self.session_combo.setMinimumWidth(336)
         self.session_combo.currentIndexChanged.connect(self._render_charts)
-        top.addWidget(title)
-        top.addStretch(1)
-        top.addWidget(QLabel("Phiên hiển thị:"))
-        top.addWidget(self.session_combo)
-        root.addLayout(top)
-
-        # KPI Row
-        kpi_grid = QGridLayout()
-        kpi_grid.setSpacing(8)
-        self.k_sessions = MetricCard("Tổng số phiên", "0")
-        self.k_duration = MetricCard("Tổng thời lượng", "0.0s")
-        self.k_avail = MetricCard("Tracking OK TB", "—")
-        self.k_alerts = MetricCard("Tổng SK Mắt / Đầu", "0 / 0")
-        kpi_grid.addWidget(self.k_sessions, 0, 0)
-        kpi_grid.addWidget(self.k_duration, 0, 1)
-        kpi_grid.addWidget(self.k_avail, 0, 2)
-        kpi_grid.addWidget(self.k_alerts, 0, 3)
-        root.addLayout(kpi_grid)
-
-        # Matplotlib Canvas (reuses existing matplotlib installation, zero new chart dependency)
-        chart_card = QFrame()
-        chart_card.setProperty("card", True)
-        c_lay = QVBoxLayout(chart_card)
-        c_lay.setContentsMargins(8, 8, 8, 8)
+        selection.addWidget(self.session_combo)
+        root.addLayout(selection)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(_empty_state("chart", "Chưa có dữ liệu thống kê",
+                                           "Bật ghi nhật ký rồi chạy một phiên để xem biểu đồ."))
+        chart, layout = panel(padding=4)
         self.figure = Figure(figsize=(10, 4.8), dpi=100, facecolor=TOKENS.card_bg)
         self.mpl_canvas = FigureCanvasQTAgg(self.figure)
-        c_lay.addWidget(self.mpl_canvas)
-        root.addWidget(chart_card, stretch=1)
+        self.mpl_canvas.setAccessibleName("Mẫu cảnh báo, độ mở mắt và góc đầu theo thời gian")
+        self.mpl_canvas.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        layout.addWidget(self.mpl_canvas)
+        self.pages.addWidget(chart)
+        root.addWidget(self.pages, 1)
+        root.addWidget(label("Một sự kiện có thể gồm nhiều mẫu cảnh báo. Đường ngắt quãng tại các mẫu thiếu dữ liệu.",
+                             "caption"))
+        self.set_records([])
 
-        note = QLabel(
-            "Lưu ý khoa học: Không tính Accuracy/F1 cho phiên webcam không có nhãn ground truth. "
-            "Số liệu thực nghiệm định lượng độc lập nằm trong artifacts/evaluation/."
-        )
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color: {TOKENS.text_muted}; font-size: 11px;")
-        root.addWidget(note)
-
-    def set_records(self, records: list[SessionHistoryRecord]) -> None:
+    def set_records(self, records):
+        if records and self._records == records:
+            return
+        previous = self.session_combo.currentData()
         self._records = list(records)
-        self.session_combo.blockSignals(True)
-        self.session_combo.clear()
-        for r in self._records:
-            self.session_combo.addItem(f"{r.session_id} ({r.source_type}, {r.duration_sec:.0f}s)")
-        self.session_combo.blockSignals(False)
-
-        total_dur = sum(r.duration_sec for r in self._records)
-        total_eye = sum(r.eye_episodes for r in self._records)
-        total_head = sum(r.head_episodes for r in self._records)
-        avg_trk = (sum(r.tracking_ok_pct for r in self._records) / len(self._records)) if self._records else None
-
-        self.k_sessions.set_value(str(len(self._records)))
-        self.k_duration.set_value(f"{total_dur:.1f}s")
-        self.k_avail.set_value(f"{avg_trk:.1f}%" if avg_trk is not None else "—")
-        self.k_alerts.set_value(f"{total_eye} / {total_head}")
+        with QSignalBlocker(self.session_combo):
+            self.session_combo.clear()
+            for record in records:
+                self.session_combo.addItem(
+                    f"{_time(record)}  ·  {_source(record)}  ·  {format_duration(record.duration_sec)}",
+                    record.csv_path)
+            self.session_combo.setCurrentIndex(max(0, self.session_combo.findData(previous)))
+        self.session_combo.setEnabled(bool(records))
+        self.pages.setCurrentIndex(1 if records else 0)
+        self.scope.setText(f"Tổng hợp  ·  {len(records)} phiên")
+        self.k_duration.set_value(format_duration(sum(r.duration_sec for r in records)) if records else "—")
+        tracked = [r.tracking_ok_pct for r in records if r.row_count]
+        self.k_avail.set_value(f"{sum(tracked) / len(tracked):.1f}%" if tracked else "—")
+        self.k_alerts.set_value(str(sum(r.eye_episodes for r in records)) if records else "—")
+        self.k_head.set_value(str(sum(r.head_episodes for r in records)) if records else "—")
         self._render_charts()
 
-    def _render_charts(self) -> None:
-        self.figure.clear()
-        if not self._records:
-            ax = self.figure.add_subplot(111, facecolor=TOKENS.surface_bg)
-            ax.text(
-                0.5,
-                0.5,
-                "Chưa có dữ liệu phiên trong logs/.\nHãy chạy giám sát trực tiếp hoặc phân tích video để xem thống kê.",
-                ha="center",
-                va="center",
-                color=TOKENS.text_muted,
-                fontsize=11,
-            )
-            ax.set_xticks([])
-            ax.set_yticks([])
-            for sp in ax.spines.values():
-                sp.set_color(TOKENS.border)
-            self.mpl_canvas.draw_idle()
+    @staticmethod
+    def _message(ax, text):
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.text(.5, .5, text, ha="center", va="center", transform=ax.transAxes,
+                color=TOKENS.text_secondary, fontsize=10)
+
+    def _render_charts(self):
+        index = self.session_combo.currentIndex()
+        record = self._records[index] if 0 <= index < len(self._records) else None
+        if self._plotted == record:
             return
+        self.figure.clear()
+        self._plotted = record
+        self._draw_pending = False
+        if record is None:
+            self.detail.clear()
+            return
+        self.detail.setText(f"   {record.eye_episodes} sự kiện mắt  ·  {record.head_episodes} sự kiện đầu")
+        grid = self.figure.add_gridspec(2, 2, width_ratios=(1, 2.2), hspace=.65, wspace=.28,
+                                        left=.075, right=.97, bottom=.16, top=.87)
+        levels = self.figure.add_subplot(grid[:, 0])
+        ear = self.figure.add_subplot(grid[0, 1])
+        angles = self.figure.add_subplot(grid[1, 1], sharex=ear)
+        for ax, title in ((levels, "Mẫu cảnh báo"), (ear, "Độ mở mắt (EAR)"), (angles, "Hướng đầu (°)")):
+            ax.set_facecolor(TOKENS.card_bg)
+            ax.set_axisbelow(True)
+            ax.set_title(title, color=TOKENS.text_primary, loc="left", fontsize=11, weight="bold", pad=11)
+            ax.tick_params(colors=TOKENS.text_secondary, labelsize=9, length=0, pad=6)
+            ax.grid(axis="x" if ax is levels else "y", color=TOKENS.border, linewidth=.8)
+            for spine in ax.spines.values():
+                spine.set_visible(False)
 
-        idx = max(0, min(self.session_combo.currentIndex(), len(self._records) - 1))
-        rec = self._records[idx]
-
-        ax1 = self.figure.add_subplot(2, 2, 1, facecolor=TOKENS.surface_bg)
-        ax2 = self.figure.add_subplot(2, 2, 2, facecolor=TOKENS.surface_bg)
-        ax3 = self.figure.add_subplot(2, 1, 2, facecolor=TOKENS.surface_bg)
-
-        for ax in (ax1, ax2, ax3):
-            ax.tick_params(colors=TOKENS.text_secondary, labelsize=8.5)
-            for sp in ax.spines.values():
-                sp.set_color(TOKENS.border)
-            ax.grid(True, linestyle="--", alpha=0.25, color="#64748B")
-
-        # Plot 1: Alert level distribution across all loaded sessions
-        l1 = sum(r.l1_rows for r in self._records)
-        l2 = sum(r.l2_rows for r in self._records)
-        l3 = sum(r.l3_rows for r in self._records)
-        hw = sum(r.head_warn_rows for r in self._records)
-        cats = ["Mắt L1", "Mắt L2", "Mắt L3", "Hướng đầu"]
-        vals = [l1, l2, l3, hw]
-        cols = [TOKENS.warn_l1, TOKENS.warn_l2, TOKENS.danger_l3, "#38BDF8"]
-        ax1.bar(cats, vals, color=cols, width=0.55)
-        ax1.set_ylim(0, max(1, max(vals) * 1.1))
-        ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
-        ax1.set_title("Phân bố mẫu cảnh báo theo cấp (tất cả phiên)", color=TOKENS.text_primary, fontsize=9.5, fontweight="bold")
-        ax1.set_ylabel("Số mẫu log", color=TOKENS.text_secondary, fontsize=8.5)
-
-        # Plot 2: Selected session EAR timeline
-        if any(e is not None for e in rec.ear_series):
-            ax2.plot(rec.ts_series, rec.ear_series, color="#10B981", linewidth=1.3, label="EAR TB")
-            ax2.legend(loc="upper right", frameon=False, labelcolor=TOKENS.text_secondary, fontsize=8)
+        counts = [record.l1_rows, record.l2_rows, record.l3_rows, record.head_warn_rows]
+        if any(counts):
+            bars = levels.barh(["Cấp 1", "Cấp 2", "Cấp 3", "Đầu"], counts, height=.36,
+                               color=[TOKENS.warn_l1, TOKENS.warn_l2, TOKENS.danger_l3, TOKENS.accent])
+            levels.invert_yaxis()
+            levels.bar_label(bars, padding=5, color=TOKENS.text_primary, fontsize=10)
+            levels.set_xlim(0, max(counts) * 1.32)
+            levels.xaxis.set_major_locator(MaxNLocator(4, integer=True))
+            levels.set_xlabel("Số mẫu nhật ký", color=TOKENS.text_secondary, fontsize=9, labelpad=7)
         else:
-            ax2.text(0.5, 0.5, "Không có dữ liệu EAR", ha="center", va="center", color=TOKENS.text_muted, transform=ax2.transAxes)
-        ax2.set_title(f"Chuỗi thời gian EAR — {rec.session_id}", color=TOKENS.text_primary, fontsize=9.5, fontweight="bold")
-        ax2.set_xlabel("Thời gian (s)", color=TOKENS.text_secondary, fontsize=8.5)
-        ax2.set_ylabel("EAR", color=TOKENS.text_secondary, fontsize=8.5)
+            levels.set_ylim(0, 1)
+            self._message(levels, "Không có mẫu cảnh báo" if record.row_count else "Chưa có mẫu nhật ký")
 
-        # Plot 3: Selected session Head Pose Yaw & Pitch timeline
-        has_yaw = any(y is not None for y in rec.yaw_series)
-        has_pitch = any(p is not None for p in rec.pitch_series)
-        if has_yaw or has_pitch:
-            if has_yaw:
-                ax3.plot(rec.ts_series, rec.yaw_series, color="#38BDF8", linewidth=1.2, label="Yaw (°)")
-            if has_pitch:
-                ax3.plot(rec.ts_series, rec.pitch_series, color="#F59E0B", linewidth=1.2, label="Pitch (°)")
-            ax3.axhline(0.0, color="#64748B", linewidth=0.8, linestyle=":")
-            ax3.legend(loc="upper right", frameon=False, labelcolor=TOKENS.text_secondary, fontsize=8)
+        ts = record.ts_series
+        if any(v is not None for v in record.ear_series):
+            ear.plot(ts, record.ear_series, color=TOKENS.ok, linewidth=1.55, marker="." if len(ts) < 5 else None)
         else:
-            ax3.text(0.5, 0.5, "Không có dữ liệu góc hướng đầu trong log phiên này", ha="center", va="center", color=TOKENS.text_muted, transform=ax3.transAxes)
-        ax3.set_title("Chuỗi thời gian hướng đầu tương đối (Yaw / Pitch)", color=TOKENS.text_primary, fontsize=9.5, fontweight="bold")
-        ax3.set_xlabel("Thời gian (s)", color=TOKENS.text_secondary, fontsize=8.5)
-        ax3.set_ylabel("Góc (°)", color=TOKENS.text_secondary, fontsize=8.5)
+            self._message(ear, "Không có mẫu EAR")
+        for series, name, color, style in (
+            (record.yaw_series, "Quay (Yaw)", TOKENS.accent, "-"),
+            (record.pitch_series, "Cúi / ngẩng (Pitch)", TOKENS.warn_l1, "--"),
+        ):
+            if any(v is not None for v in series):
+                angles.plot(ts, series, color=color, label=name, linewidth=1.55,
+                            linestyle=style, marker="." if len(ts) < 5 else None)
+        if angles.lines:
+            angles.legend(loc="lower right", bbox_to_anchor=(1, 1.01), ncol=2, borderaxespad=0,
+                          frameon=False, labelcolor=TOKENS.text_secondary, fontsize=8.5)
+        else:
+            self._message(angles, "Không có mẫu hướng đầu")
+        if ts and ts[-1] > ts[0]:
+            angles.set_xlim(ts[0], ts[-1])
+        angles.set_xlabel("Thời gian (giây)", color=TOKENS.text_secondary, fontsize=9, labelpad=6)
+        angles.xaxis.set_major_locator(MaxNLocator(7))
+        ear.tick_params(labelbottom=False)
+        for axis in (ear, angles):
+            if axis.lines:
+                axis.yaxis.set_major_locator(MaxNLocator(4, prune="both"))
+                axis.margins(y=.15)
+        self.mpl_canvas.setAccessibleDescription(
+            f"{_time(record)}. Số mẫu cảnh báo cấp 1, 2, 3 và hướng đầu lần lượt là "
+            + ", ".join(map(str, counts)))
+        if self.isVisible():
+            self.mpl_canvas.draw_idle()
+        else:
+            self._draw_pending = True
 
-        self.figure.tight_layout(pad=1.3)
-        self.mpl_canvas.draw_idle()
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._draw_pending:
+            self._draw_pending = False
+            self.mpl_canvas.draw_idle()

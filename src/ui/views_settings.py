@@ -1,29 +1,18 @@
-"""Screen 5: Settings, Audio Preview & Read-Only Frozen Scientific Spec (DMS-UI-01)."""
-
+"""User settings and a read-only description of the frozen pipeline."""
 from __future__ import annotations
 
+import json
+import logging
 from typing import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QScrollArea,
-    QSlider,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
 from src.alert_system import AlertSystem, HEAD_DISTRACTION_AUDIO_KEY
-from src.config import BaselineConfig
+from src.config import BaselineConfig, DEFAULT_CONFIG_PATH
+from src.ui.icons import make_vector_icon
 from src.ui.preferences import UIPreferences
-from src.ui.theme import TOKENS
-from src.ui.widgets import StatusBadge
+from src.ui.widgets import StatusBadge, Selector, Switch, button, divider, icon_label, label, panel, vertical_scroll
 
 
 class SettingsView(QWidget):
@@ -48,139 +37,171 @@ class SettingsView(QWidget):
         self._build_ui()
         self.audio_chk.toggled.connect(self._audio_changed)
         self._load_into_controls(prefs)
+        self._audio_changed(prefs.enable_audio)
+        self.save_badge.set_badge("Tùy chọn trên máy")
 
-    def _build_ui(self) -> None:
+    def _group(self, name, icon):
+        card, layout = panel(padding=17, spacing=9)
+        heading = QHBoxLayout()
+        heading.addWidget(icon_label(icon))
+        heading.addWidget(label(name, "heading"), 1)
+        layout.addLayout(heading)
+        layout.addWidget(divider())
+        return card, layout
+
+    def _build_ui(self):
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 12, 14, 12)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
+        outer.setContentsMargins(22, 0, 22, 18)
+        outer.setSpacing(12)
         host = QWidget()
-        root = QVBoxLayout(host)
-        root.setContentsMargins(2, 0, 8, 8)
-        root.setSpacing(12)
-
-        # === User Preferences Card ===
-        pref_card = QFrame()
-        pref_card.setProperty("card", True)
-        p_lay = QVBoxLayout(pref_card)
-        p_lay.setContentsMargins(14, 12, 14, 12)
-        p_lay.setSpacing(10)
-
-        hdr = QHBoxLayout()
-        t1 = QLabel("Cài đặt người dùng")
-        t1.setProperty("heading", True)
-        self.save_badge = StatusBadge("Đã đồng bộ", "ok")
-        hdr.addWidget(t1)
-        hdr.addStretch(1)
-        hdr.addWidget(self.save_badge)
-        p_lay.addLayout(hdr)
-
-        grid = QGridLayout()
-        grid.setSpacing(10)
-
-        cam_lbl = QLabel("Camera mặc định:")
-        cam_lbl.setStyleSheet("background: transparent;")
-        grid.addWidget(cam_lbl, 0, 0)
-        self.cam_combo = QComboBox()
-        self.cam_combo.addItem("Camera 0 (Mặc định)", 0)
-        for index in range(1, 17):
+        grid = QGridLayout(host)
+        grid.setContentsMargins(0, 0, 4, 0)
+        grid.setSpacing(14)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        camera, camera_box = self._group("Camera và giám sát", "camera")
+        camera_row = QHBoxLayout()
+        camera_row.addWidget(label("Camera mặc định"))
+        self.cam_combo = Selector("Camera mặc định")
+        self.cam_combo.setMinimumWidth(143)
+        for index in range(17):
             self.cam_combo.addItem(f"Camera {index}", index)
-        grid.addWidget(self.cam_combo, 0, 1)
+        camera_row.addWidget(self.cam_combo)
+        camera_box.addLayout(camera_row)
+        head_row = QHBoxLayout()
+        self.head_chk = Switch("Cảnh báo hướng đầu")
+        head_row.addWidget(self.head_chk)
+        head_row.addStretch()
+        head_row.addWidget(StatusBadge("Thử nghiệm", "amber"))
+        camera_box.addLayout(head_row)
+        camera_box.addWidget(label(
+            "Mặc định tắt. Hướng đầu vẫn được ước lượng khi tắt cảnh báo. "
+            "Góc đầu không thể hiện hướng nhìn của mắt.", "caption", wrap=True))
+        camera_box.addStretch()
+        grid.addWidget(camera, 0, 0)
 
-        vol_title = QLabel("Âm lượng cảnh báo (giới hạn an toàn <= 0.45):")
-        vol_title.setStyleSheet("background: transparent;")
-        grid.addWidget(vol_title, 1, 0)
-        vol_row = QHBoxLayout()
+        audio, audio_box = self._group("Âm thanh và cảnh báo", "speaker")
+        self.audio_chk = Switch("Phát âm thanh cảnh báo")
+        audio_box.addWidget(self.audio_chk)
+        volume = QHBoxLayout()
+        volume.addWidget(label("Âm lượng"))
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
+        self.vol_slider.setAccessibleName("Âm lượng cảnh báo")
         self.vol_slider.setRange(10, 100)
+        self.vol_lbl = label("100%", "mono")
+        self.vol_lbl.setFixedWidth(42)
         self.vol_slider.valueChanged.connect(self._on_vol_changed)
-        self.vol_lbl = QLabel("100%")
-        self.vol_lbl.setProperty("mono", True)
-        vol_row.addWidget(self.vol_slider, stretch=1)
-        vol_row.addWidget(self.vol_lbl)
-        grid.addLayout(vol_row, 1, 1)
+        volume.addWidget(self.vol_slider, 1)
+        volume.addWidget(self.vol_lbl)
+        audio_box.addLayout(volume)
+        samples = QHBoxLayout()
+        samples.setSpacing(6)
+        self.preview_buttons = []
+        for name, level in (("Cấp 1", 1), ("Cấp 2", 2), ("Cấp 3", 3), ("Hướng đầu", HEAD_DISTRACTION_AUDIO_KEY)):
+            preview = button(name, lambda n=level: self._preview_sound(n), "play")
+            preview.setAccessibleName("Nghe thử " + name.lower())
+            preview.setStyleSheet("padding: 3px 5px; font-size: 13px;")
+            self.preview_buttons.append(preview)
+            samples.addWidget(preview)
+        audio_box.addLayout(samples)
+        self.aud_status = label("", "caption", wrap=True)
+        audio_box.addWidget(self.aud_status)
+        grid.addWidget(audio, 0, 1)
 
-        self.audio_chk = QCheckBox("Bật âm thanh cảnh báo")
-        self.overlay_chk = QCheckBox("Hiển thị overlay viền mắt trên khung hình")
-        self.tech_chk = QCheckBox("Mở mặc định ở Chế độ kỹ thuật")
-        self.head_chk = QCheckBox("Bật cảnh báo mất tập trung hướng đầu (R05 — Opt-in thử nghiệm)")
-        self.log_chk = QCheckBox("Tự động ghi nhật ký phiên CSV (logs/)")
+        display, display_box = self._group("Hiển thị và giao diện", "screen")
+        self.overlay_chk = Switch("Hiển thị viền mắt")
+        self.tech_chk = Switch("Mở chế độ kỹ thuật khi giám sát")
+        self.video_pace_chk = Switch("Phát video theo thời gian thực")
+        for control in (self.overlay_chk, self.tech_chk, self.video_pace_chk):
+            display_box.addWidget(control)
+        display_box.addStretch()
+        grid.addWidget(display, 1, 0)
 
-        grid.addWidget(self.audio_chk, 2, 0, 1, 2)
-        grid.addWidget(self.overlay_chk, 3, 0, 1, 2)
-        grid.addWidget(self.tech_chk, 4, 0, 1, 2)
-        grid.addWidget(self.head_chk, 5, 0, 1, 2)
-        grid.addWidget(self.log_chk, 6, 0, 1, 2)
-        p_lay.addLayout(grid)
+        privacy, privacy_box = self._group("Nhật ký và quyền riêng tư", "shield")
+        self.log_chk = Switch("Tự động ghi nhật ký phiên")
+        privacy_box.addWidget(self.log_chk)
+        privacy_box.addWidget(label(
+            "Nhật ký CSV lưu các chỉ số và sự kiện trên máy. Tệp thông tin phiên có thể chứa đường dẫn nguồn.",
+            "caption", wrap=True))
+        privacy_box.addWidget(label(
+            "Ứng dụng không lưu hình ảnh khuôn mặt hoặc vùng mắt và không gửi video qua mạng.",
+            "caption", wrap=True))
+        privacy_box.addStretch()
+        grid.addWidget(privacy, 1, 1)
 
-        btn_row = QHBoxLayout()
-        self.save_btn = QPushButton("Lưu cài đặt")
-        self.save_btn.setProperty("variant", "primary")
-        self.save_btn.clicked.connect(self.save_preferences)
-        self.reset_btn = QPushButton("Khôi phục mặc định")
-        self.reset_btn.clicked.connect(self.reset_defaults)
-        btn_row.addWidget(self.save_btn)
-        btn_row.addWidget(self.reset_btn)
-        btn_row.addStretch(1)
-        p_lay.addLayout(btn_row)
-        root.addWidget(pref_card)
+        self.advanced_btn = button("Thông tin thuật toán nâng cao   ·   Chỉ đọc", self._toggle_spec, "down")
+        self.advanced_btn.setCheckable(True)
+        grid.addWidget(self.advanced_btn, 2, 0, 1, 2)
+        self.spec_card, spec = panel()
+        for name, text in self._specification():
+            line = QHBoxLayout()
+            title = label(name, "caption")
+            title.setFixedWidth(158)
+            line.addWidget(title)
+            value = label(text, "mono", wrap=True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
+                                          Qt.TextInteractionFlag.TextSelectableByKeyboard)
+            value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            line.addWidget(value, 1)
+            spec.addLayout(line)
+        grid.addWidget(self.spec_card, 3, 0, 1, 2)
+        self.spec_card.hide()
+        grid.setRowStretch(4, 1)
+        self.scroll = vertical_scroll(host)
+        outer.addWidget(self.scroll, 1)
+        row = QHBoxLayout()
+        self.save_badge = StatusBadge("Tùy chọn trên máy")
+        self.save_btn = button("Lưu cài đặt", self.save_preferences, "check", "primary")
+        self.reset_btn = button("Khôi phục mặc định", self.reset_defaults, "refresh")
+        row.addWidget(self.save_badge)
+        row.addStretch(1)
+        row.addWidget(self.reset_btn)
+        row.addWidget(self.save_btn)
+        outer.addLayout(row)
+        for switch in self._switches():
+            switch.toggled.connect(self._mark_changed)
+        self.vol_slider.valueChanged.connect(self._mark_changed)
+        self.cam_combo.currentIndexChanged.connect(self._mark_changed)
 
-        # === Audio Test Card (Canonical AlertSystem) ===
-        aud_card = QFrame()
-        aud_card.setProperty("card", True)
-        a_lay = QVBoxLayout(aud_card)
-        a_lay.setContentsMargins(14, 12, 14, 12)
-        a_lay.setSpacing(8)
-        t2 = QLabel("Nghe thử âm thanh cảnh báo (Canonical AlertSystem)")
-        t2.setProperty("heading", True)
-        a_lay.addWidget(t2)
-
-        arow = QHBoxLayout()
-        for lbl, lvl in (
-            ("Cấp 1 — Nhắc nhở", 1),
-            ("Cấp 2 — Nguy hiểm", 2),
-            ("Cấp 3 — Khẩn cấp", 3),
-            ("Cảnh báo hướng đầu", HEAD_DISTRACTION_AUDIO_KEY),
-        ):
-            b = QPushButton(lbl)
-            b.clicked.connect(lambda _chk=False, lv=lvl: self._preview_sound(lv))
-            arow.addWidget(b)
-        arow.addStretch(1)
-        a_lay.addLayout(arow)
-        self.aud_status = QLabel("Nhấn nút để kiểm tra mẫu âm thanh bằng động cơ cảnh báo chuẩn.")
-        self.aud_status.setStyleSheet(f"color: {TOKENS.text_muted}; font-size: 12px; background: transparent;")
-        a_lay.addWidget(self.aud_status)
-        root.addWidget(aud_card)
-
-        # === Read-Only Frozen Scientific Spec & Privacy Card ===
-        spec_card = QFrame()
-        spec_card.setProperty("card", True)
-        s_lay = QVBoxLayout(spec_card)
-        s_lay.setContentsMargins(14, 12, 14, 12)
-        s_lay.setSpacing(6)
-        t3 = QLabel("Thông số thuật toán đã đóng băng (Chỉ đọc) & Quyền riêng tư")
-        t3.setProperty("heading", True)
-        s_lay.addWidget(t3)
-
-        spec_txt = QLabel(
-            "• Eye ROI: R0 (padding_scale=1.60, roll_alignment=True) | Preprocessing: 48×48 HOG (800-dim, raw [0,1])\n"
-            "• Frozen Linear SVM: C=0.01, threshold=0.0, SHA-256 db0c26d84066fb59…\n"
-            "• Eye Calibration: C1 (lọc đối xứng 2 mắt, góc đầu cực đoan, reset nhắm mắt >=0.45s, kiểm định độ tin cậy)\n"
-            "• Hybrid Fusion: H3a (borderline_margin_aware, deep_ear_ratio=0.75, svm_open_veto_margin=0.25, EAR blink owner)\n"
-            "• Temporal Eye Thresholds: L1 >= 1.2s | L2 >= 2.0s | L3 >= 4.0s | Recovery >= 0.5s\n"
-            "• Head Pose (Experimental P2): Method A (transform_matrix), Yaw 30° / PitchDown 20° / PitchUp 24° / Roll 25° (Roll không kích cảnh báo mặc định), 2.0s\n"
-            "• Ưu tiên cảnh báo (AlertArbitrator): Eye L3 > Eye L2 > Eye L1 > Head Distraction (1 worker duy nhất)\n"
-            "• Quyền riêng tư: Xử lý 100% cục bộ, không lưu ảnh mặt/ROI mặc định, không gửi dữ liệu camera ra Internet."
+    def _specification(self):
+        cfg = self._base_config
+        freeze_path = DEFAULT_CONFIG_PATH.with_name("eye_recognition_freeze.json")
+        try:
+            manifest = json.loads(freeze_path.read_text(encoding="utf8"))
+            checksum = manifest["frozen_svm"]["model_sha256"]
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logging.getLogger(__name__).warning("Cannot read eye manifest: %s", exc)
+            checksum = "Không đọc được tệp thông số"
+        return (
+            ("Vùng mắt R0", f"Hệ số mở rộng {cfg.roi_padding_scale:.2f} · HOG 48 × 48 · 800 đặc trưng"),
+            ("SVM · SHA-256", checksum),
+            ("Hiệu chuẩn C1", "Trung vị EAR sau lọc mẫu · Kiểm tra tư thế và độ tin cậy"),
+            ("Hợp nhất H3a", f"{cfg.hybrid_policy} · EAR {cfg.hybrid_deep_ear_ratio} · Biên SVM {cfg.hybrid_svm_open_veto_margin}"),
+            ("Nhắm mắt kéo dài", f"Cấp 1 / 2 / 3  ·  {cfg.prolonged_closure_sec} / {cfg.drowsiness_warning_sec} / "
+                                  f"{cfg.severe_drowsiness_sec} s  ·  Phục hồi {cfg.recovery_open_sec} s"),
+            ("Hướng đầu P2", f"R05 · Phương pháp A · Quay {cfg.head_yaw_threshold_deg:g}° · "
+                              f"Cúi {cfg.head_pitch_threshold_deg:g}° · {cfg.head_distraction_sec:g} s"),
+            ("Thứ tự cảnh báo", "Mắt cấp 3 > cấp 2 > cấp 1 > hướng đầu"),
+            ("Giới hạn biên độ", f"{min(.45, cfg.audio_max_volume):.2f} với sounddevice"),
         )
-        spec_txt.setWordWrap(True)
-        spec_txt.setProperty("mono", True)
-        spec_txt.setStyleSheet(f"font-size: 11px; color: {TOKENS.text_secondary}; background: transparent;")
-        s_lay.addWidget(spec_txt)
-        root.addWidget(spec_card)
-        root.addStretch(1)
 
-        scroll.setWidget(host)
-        outer.addWidget(scroll)
+    def _toggle_spec(self):
+        enabled = self.advanced_btn.isChecked()
+        self.spec_card.setVisible(enabled)
+        self.advanced_btn.setIcon(make_vector_icon("up" if enabled else "down"))
+        if enabled:
+            # Wait for QScrollArea to compute the new scroll range after expansion.
+            QTimer.singleShot(0, self, self._reveal_specification)
+
+    def _reveal_specification(self):
+        if self.advanced_btn.isChecked():
+            self.scroll.ensureWidgetVisible(self.spec_card, 0, 8)
+
+    def _switches(self):
+        return (self.audio_chk, self.overlay_chk, self.tech_chk, self.head_chk, self.log_chk, self.video_pace_chk)
+
+    def _mark_changed(self):
+        self.save_badge.set_badge("Chưa lưu", "amber")
 
     def _on_vol_changed(self, value: int) -> None:
         self.vol_lbl.setText(f"{value}%")
@@ -195,6 +216,7 @@ class SettingsView(QWidget):
         self.tech_chk.setChecked(prefs.technical_mode)
         self.head_chk.setChecked(prefs.enable_head_distraction_warning)
         self.log_chk.setChecked(prefs.enable_logging)
+        self.video_pace_chk.setChecked(prefs.video_analysis_audio)
 
     def collect_preferences(self) -> UIPreferences:
         prefs = UIPreferences(
@@ -205,6 +227,7 @@ class SettingsView(QWidget):
             technical_mode=self.tech_chk.isChecked(),
             enable_head_distraction_warning=self.head_chk.isChecked(),
             enable_logging=self.log_chk.isChecked(),
+            video_analysis_audio=self.video_pace_chk.isChecked(),
         )
         prefs.validate()
         return prefs
@@ -214,7 +237,8 @@ class SettingsView(QWidget):
         try:
             prefs.save()
         except OSError as exc:
-            self.save_badge.set_badge(f"Lỗi lưu cài đặt: {exc}", "l3")
+            self.save_badge.set_badge("Không thể lưu cài đặt", "l3")
+            self.save_badge.setToolTip(str(exc))
             return
         self._prefs = prefs
         self.save_badge.set_badge("Đã lưu cài đặt", "ok")
@@ -226,7 +250,8 @@ class SettingsView(QWidget):
         try:
             prefs.save()
         except OSError as exc:
-            self.save_badge.set_badge(f"Lỗi lưu cài đặt: {exc}", "l3")
+            self.save_badge.set_badge("Không thể lưu cài đặt", "l3")
+            self.save_badge.setToolTip(str(exc))
             return
         self._prefs = prefs
         self.save_badge.set_badge("Đã khôi phục mặc định", "accent")
@@ -253,8 +278,11 @@ class SettingsView(QWidget):
         self._preview_timer.start(round(preview.pattern_specs[level].duration_sec * 1000) + 100)
 
     def _audio_changed(self, enabled: bool) -> None:
+        for widget in (*self.preview_buttons, self.vol_slider):
+            widget.setEnabled(enabled)
         if not enabled:
             self.stop_preview()
+        self.aud_status.setText("Dừng phiên trước khi nghe thử." if enabled else "Bật âm thanh để nghe thử.")
 
     def stop_preview(self) -> None:
         self._preview_timer.stop()

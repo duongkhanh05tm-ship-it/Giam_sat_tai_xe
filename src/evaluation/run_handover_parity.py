@@ -30,7 +30,8 @@ def state(out):
             out.calibration_profile, out.calibration_info)
 
 
-def compare(path, sample, *, max_frames=None, paced=False, pause_on_closure=False):
+def compare(path, sample, *, max_frames=None, paced=False, pause_on_closure=False,
+            technical=False, overlay=True):
     """Capture CLI adapter results and compare each desktop packet before display coalescing."""
     reference = []
     summaries = []
@@ -75,7 +76,8 @@ def compare(path, sample, *, max_frames=None, paced=False, pause_on_closure=Fals
     config.enable_audio = False
     slot = Probe()
     worker = MonitoringWorker(source=str(path), config=config, enable_log=False, frame_slot=slot,
-                              max_frames=max_frames, pace_realtime=paced)
+                              max_frames=max_frames, pace_realtime=paced,
+                              technical_mode=technical, show_overlay=overlay)
     worker.session_finished.connect(summaries.append, Qt.ConnectionType.DirectConnection)
     with (patch.object(MediaPipeFaceLandmarker, "detect_video_frame", counted_detect),
           patch.object(EyeStateModelBundle, "load", wraps=EyeStateModelBundle.load) as loads):

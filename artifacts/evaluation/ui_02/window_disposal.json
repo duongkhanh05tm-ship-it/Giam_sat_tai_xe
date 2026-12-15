@@ -1,0 +1,69 @@
+{
+  "protocol": "Qt offscreen DPR 1.0, idle MainWindow with no webcam or video, 10 show/close cycles per batch. After close, pump DeferredDelete, process events, collect garbage and count weak references. First batch uses close only. Second also uses deleteLater. One process per revision. Top-level window count includes previous batches. Results are for UI-02 immediately before and after enabling WA_DeleteOnClose in MainWindow.",
+  "before": {
+    "columns": [
+      "qt_main_windows",
+      "live_weakrefs_in_batch",
+      "rss_mib",
+      "handles",
+      "os_threads"
+    ],
+    "close": [
+      [1, 1, 252.82, 593, 31],
+      [2, 2, 265.03, 595, 31],
+      [3, 3, 276.12, 597, 31],
+      [4, 4, 288.18, 599, 31],
+      [5, 5, 300.11, 601, 31],
+      [6, 6, 311.98, 603, 31],
+      [7, 7, 323.91, 605, 31],
+      [8, 8, 335.21, 607, 31],
+      [9, 9, 346.89, 609, 31],
+      [10, 10, 359.04, 611, 31]
+    ],
+    "close_delete_later": [
+      [10, 0, 366.69, 611, 31],
+      [10, 0, 367.09, 611, 31],
+      [10, 0, 367.84, 611, 31],
+      [10, 0, 367.86, 611, 31],
+      [10, 0, 367.9, 611, 31],
+      [10, 0, 367.91, 611, 31],
+      [10, 0, 367.91, 611, 31],
+      [10, 0, 368.16, 611, 31],
+      [10, 0, 368.17, 611, 31],
+      [10, 0, 368.18, 611, 31]
+    ]
+  },
+  "after": {
+    "columns": [
+      "qt_main_windows",
+      "live_weakrefs_in_batch",
+      "rss_mib",
+      "handles",
+      "os_threads"
+    ],
+    "close": [
+      [0, 0, 248.93, 591, 31],
+      [0, 0, 250.01, 591, 31],
+      [0, 0, 250.57, 591, 31],
+      [0, 0, 250.38, 591, 31],
+      [0, 0, 250.64, 591, 31],
+      [0, 0, 250.65, 591, 31],
+      [0, 0, 250.66, 591, 31],
+      [0, 0, 250.66, 591, 31],
+      [0, 0, 250.66, 591, 31],
+      [0, 0, 250.66, 591, 31]
+    ],
+    "close_delete_later": [
+      [0, 0, 250.66, 591, 31],
+      [0, 0, 249.91, 591, 31],
+      [0, 0, 250.55, 591, 31],
+      [0, 0, 250.82, 591, 31],
+      [0, 0, 251.29, 591, 31],
+      [0, 0, 251.34, 591, 31],
+      [0, 0, 250.9, 591, 31],
+      [0, 0, 251.17, 591, 31],
+      [0, 0, 251.29, 591, 31],
+      [0, 0, 251.81, 591, 31]
+    ]
+  }
+}

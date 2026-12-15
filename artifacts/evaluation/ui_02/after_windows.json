@@ -1,0 +1,133 @@
+{
+  "status": "PARTIAL",
+  "platform": "windows",
+  "planned_scenarios": 24,
+  "completed_scenarios": 11,
+  "planned_rounds": 3,
+  "completed_rounds": 1,
+  "frames_per_scenario": 180,
+  "notes": "Owner requested early stop. Only completed console rows retained in original order. No final batch JSON was emitted. Incomplete 12th scenario excluded. Requested window sizes are in scenario names. Actual client dimensions and other non-printed metrics are unavailable. Earlier complete measurements remain in initial/after_windows.json.",
+  "scenarios": [
+    {
+      "scenario": "480p_1366x768_basic",
+      "inference_throughput_fps": 34.4,
+      "display_fps": 34.4,
+      "end_to_end_latency_median_ms": 26.85,
+      "end_to_end_latency_p95_ms": 37.94,
+      "ui_render_cost_median_ms": 2.8,
+      "ui_event_loop_lag_p95_ms": 7.48,
+      "peak_rss_mib": 348.18,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1366x768_technical",
+      "inference_throughput_fps": 37.98,
+      "display_fps": 37.98,
+      "end_to_end_latency_median_ms": 27.68,
+      "end_to_end_latency_p95_ms": 32.07,
+      "ui_render_cost_median_ms": 2.72,
+      "ui_event_loop_lag_p95_ms": 8.08,
+      "peak_rss_mib": 360.59,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1920x1080_basic",
+      "inference_throughput_fps": 37.55,
+      "display_fps": 37.55,
+      "end_to_end_latency_median_ms": 28.42,
+      "end_to_end_latency_p95_ms": 31.19,
+      "ui_render_cost_median_ms": 3.16,
+      "ui_event_loop_lag_p95_ms": 8.31,
+      "peak_rss_mib": 366.23,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1920x1080_technical",
+      "inference_throughput_fps": 35.83,
+      "display_fps": 35.83,
+      "end_to_end_latency_median_ms": 29.42,
+      "end_to_end_latency_p95_ms": 34.85,
+      "ui_render_cost_median_ms": 3.23,
+      "ui_event_loop_lag_p95_ms": 8.87,
+      "peak_rss_mib": 372.62,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "720p_1366x768_basic",
+      "inference_throughput_fps": 29.6,
+      "display_fps": 29.6,
+      "end_to_end_latency_median_ms": 31,
+      "end_to_end_latency_p95_ms": 50.85,
+      "ui_render_cost_median_ms": 3.41,
+      "ui_event_loop_lag_p95_ms": 8.97,
+      "peak_rss_mib": 412.27,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "720p_1366x768_technical",
+      "inference_throughput_fps": 22.68,
+      "display_fps": 22.68,
+      "end_to_end_latency_median_ms": 45.64,
+      "end_to_end_latency_p95_ms": 55.94,
+      "ui_render_cost_median_ms": 4.5,
+      "ui_event_loop_lag_p95_ms": 14.01,
+      "peak_rss_mib": 420.04,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "720p_1920x1080_basic",
+      "inference_throughput_fps": 23.24,
+      "display_fps": 23.24,
+      "end_to_end_latency_median_ms": 44.1,
+      "end_to_end_latency_p95_ms": 59.98,
+      "ui_render_cost_median_ms": 4.76,
+      "ui_event_loop_lag_p95_ms": 14.9,
+      "peak_rss_mib": 426.14,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "720p_1920x1080_technical",
+      "inference_throughput_fps": 26.29,
+      "display_fps": 26.29,
+      "end_to_end_latency_median_ms": 40.98,
+      "end_to_end_latency_p95_ms": 57.07,
+      "ui_render_cost_median_ms": 4.93,
+      "ui_event_loop_lag_p95_ms": 11.95,
+      "peak_rss_mib": 430.91,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1366x768_basic",
+      "inference_throughput_fps": 39.14,
+      "display_fps": 39.14,
+      "end_to_end_latency_median_ms": 26.23,
+      "end_to_end_latency_p95_ms": 30.74,
+      "ui_render_cost_median_ms": 2.58,
+      "ui_event_loop_lag_p95_ms": 7.23,
+      "peak_rss_mib": 395.48,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1366x768_technical",
+      "inference_throughput_fps": 35.94,
+      "display_fps": 35.94,
+      "end_to_end_latency_median_ms": 28.61,
+      "end_to_end_latency_p95_ms": 37.65,
+      "ui_render_cost_median_ms": 2.76,
+      "ui_event_loop_lag_p95_ms": 8.82,
+      "peak_rss_mib": 396.94,
+      "display_frames_dropped": 0
+    },
+    {
+      "scenario": "480p_1920x1080_basic",
+      "inference_throughput_fps": 30.37,
+      "display_fps": 30.37,
+      "end_to_end_latency_median_ms": 32.78,
+      "end_to_end_latency_p95_ms": 47.09,
+      "ui_render_cost_median_ms": 3.39,
+      "ui_event_loop_lag_p95_ms": 10.93,
+      "peak_rss_mib": 401.66,
+      "display_frames_dropped": 0
+    }
+  ]
+}

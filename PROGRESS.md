@@ -18,15 +18,25 @@
 | 4e. Đánh giá Độc lập Cuối cùng trên Locked RGB Tests & Benchmark Runtime | `DMS-EVAL-01` | Chấp nhận có ghi chú (`424d45a`, đóng băng mắt) | `DMS_EVAL_01_ACCEPTED_WITH_NOTES` | `src/evaluation/run_locked_rgb_evaluation.py`, `artifacts/evaluation/locked_rgb_*.{json,csv}`, `artifacts/evaluation/charts/*.png`, `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md` (110/110 tests PASS) |
 | 5a. Ước lượng Hướng đầu, Phát hiện Mất tập trung & Phân xử Cảnh báo Thống nhất | `DMS-POSE-01` | Chấp nhận có điều kiện (`96a5f98`) | `DMS_POSE_01_CONDITIONAL_ACCEPTED` | `src/head_pose.py`, `configs/head_pose_freeze.json`, `src/evaluation/run_head_pose_dev_evaluation.py`, `artifacts/evaluation/head_pose_*.json`, `docs/evaluation/HEAD_POSE_EVALUATION.md`, tích hợp `alert_system.py`/`hud.py`/`pipeline.py`/`session_logger.py`, `tests/test_dms_pose_01.py` (119/119 tests PASS) |
 | 5b. Giao diện Desktop Giám sát Tài xế PySide6 (5 màn hình & Launcher trực tiếp) | `DMS-UI-01` | Chấp nhận có điều kiện (`cb494ac`) | `DMS_UI_01_CONDITIONAL_ACCEPTED` | `src/monitoring_engine.py`, `src/ui/*`, `run.bat` (mở trực tiếp PySide6), `setup.bat` (kiểm tra PySide6), `artifacts/evaluation/ui_runtime_benchmark.json`, `artifacts/ui_screenshots/01..08_*.png`, `tests/test_dms_ui_01.py` (128/128 tests PASS) |
-| 5c. Tiếp quản và kiểm chứng hệ thống | `DMS-HANDOVER-QA-01` | Chờ review trên `dms-handover-qa-01` | `DMS_HANDOVER_QA_01_READY_FOR_REVIEW` | [Báo cáo QA](docs/evaluation/HANDOVER_QA_01.md), [ảnh thật](artifacts/ui_screenshots/handover/), 152 test |
+| 5c. Tiếp quản và kiểm chứng hệ thống | `DMS-HANDOVER-QA-01` | Đã duyệt kèm cảnh báo (`a549c97`) | `DMS_HANDOVER_QA_01_ACCEPTED_WITH_WARNINGS` | [Báo cáo QA](docs/evaluation/HANDOVER_QA_01.md), [ảnh thật](artifacts/ui_screenshots/handover/), 152 test |
+| 5d. Thiết kế lại desktop và đo hiệu năng | `DMS-UI-02` | Chờ review trên `dms-ui-02` | `DMS_UI_02_READY_FOR_REVIEW` | [Kiểm chứng UI-02](docs/evaluation/DMS_UI_02.md), [ảnh giao diện](artifacts/ui_screenshots/ui_02/README.md) |
 | 6. Kiểm thử tích hợp cuối cùng, UAT webcam/loa vật lý & Báo cáo học phần | *(Chưa giao)* | Chưa bắt đầu | — | UAT trực tiếp của Owner & báo cáo bảo vệ Nhóm 13 |
 
 ## Ghi chú gần nhất (`2026-12-15`)
 
+### DMS-UI-02 · Chờ review
+
+- Đã thiết kế lại 5 màn hình. Viền mắt Muted Teal `#65B8A6` ở 72%, đồng bộ khung camera và ROI, không đổi màu theo chớp mắt thường. [Ảnh trước và sau](artifacts/ui_screenshots/ui_02/README.md).
+- [Hồi quy cuối](artifacts/evaluation/ui_02/verification.json) đạt 175/175 trong 72,015 giây. `pip check` không có xung đột, 13/13 SHA-256 khớp `a549c97`. Đối chiếu đại diện CLI và desktop khớp 3.578/3.578 khung Dev.
+- **PARTIAL** · Owner yêu cầu dừng benchmark. Windows Native UI-02 lưu được 11/24 lượt, vòng đầu 720p đạt 22,68–29,60 FPS. **WARNING** về mục tiêu 30 FPS và một số lần khởi động 7–10 giây. Xem [biên bản bàn giao](docs/evaluation/DMS_UI_02.md).
+- Không chạy thêm soak, đối chiếu đủ 36 video hoặc UAT webcam/loa. Độ trễ cảnh báo thực tế chưa kiểm chứng. Chờ Project Lead và Owner review.
+
+### DMS-HANDOVER-QA-01 · Đã duyệt kèm cảnh báo
+
 - **DMS-HANDOVER-QA-01** tiếp quản từ `cb494ac`. Đã chuyển fixture hồi quy và benchmark kỹ thuật sang Dev. Đã sửa lỗi ghi đè CSV, vòng đời phiên, Start/Stop, phát theo timestamp, xử lý lỗi nguồn, âm thanh và tùy chọn. Hồi quy cuối đạt 152/152 trong 70,550 s, `pip check` không có xung đột, 13/13 SHA-256 khớp baseline.
 - [Đối chiếu cuối](artifacts/evaluation/handover_dev.json) khớp 88.007 khung Dev và 854 khung minh họa, không cộng lượt cũ dừng ở 8/36 tệp. [Soak](artifacts/evaluation/handover_soak.json) ghi nhận 20 Start/Stop và 16 phiên EOF trong 1.826,42 s trên bản trước các sửa đổi cuối. Chưa thấy RSS hoặc số luồng tăng kéo dài. Chưa hoàn thành 60 phút.
 - **WARNING** · Sau khi các tiến trình dài kết thúc, 7/8 cấu hình Qt offscreen và 5/8 Windows đạt 30 FPS. Bốn cấu hình 720p dưới mục tiêu, hai lượt Windows có thời gian khởi động trên 7 s, số handle cần theo dõi. Xem [báo cáo QA](docs/evaluation/HANDOVER_QA_01.md). Các số liệu và menu ở phần lịch sử bên dưới thuộc từng checkpoint cũ.
-- `run.bat` mở thẳng PySide6 với Hybrid H3a + C1. Nghe thử trong Cài đặt khi đã dừng phiên. `ui_preferences.json` độc lập với cấu hình đóng băng. Ước lượng tư thế đầu vẫn chạy khi cảnh báo R05 tắt. Không suy ra gaze hoặc chú ý nhận thức từ tư thế. Webcam và loa vật lý chờ UAT. Chưa bắt đầu DMS-UI-02.
+- `run.bat` mở thẳng PySide6 với Hybrid H3a + C1. Nghe thử trong Cài đặt khi đã dừng phiên. `ui_preferences.json` độc lập với cấu hình đóng băng. Ước lượng tư thế đầu vẫn chạy khi cảnh báo R05 tắt. Không suy ra gaze hoặc chú ý nhận thức từ tư thế. Webcam và loa vật lý chờ UAT.
 
 - **`DMS-UI-01` (PySide6 Desktop Monitoring Dashboard — nhánh `dms-ui-01`, checkpoint `DMS_UI_01_CONDITIONAL_ACCEPTED`):**
   - **Phase A–B (Cài đặt PySide6 & Design System):** Cài bổ sung `PySide6==6.12.1` (`shiboken6`, `PySide6_Essentials`, `PySide6_Addons`, `649.5 MB`) với `--upgrade-strategy only-if-needed`: **`0` thư viện đóng băng bị thay đổi/nâng cấp**, `pip check` OK; cập nhật `requirements.txt`. Ghi rõ 4 giới hạn khoa học vào `docs/evaluation/HEAD_POSE_EVALUATION.md` (`AFLW2000-3D` image-level split, pose event P/R/F1 `NOT_VERIFIED`, `P2` experimental, wrapper license != dataset license). Thiết kế hệ token tối chuẩn desktop (`src/ui/theme.py`, `src/ui/icons.py` offline QPainter, đăng ký TrueType `Segoe UI`/`Consolas` tiếng Việt rõ nét cả ở chế độ offscreen lẫn GUI).

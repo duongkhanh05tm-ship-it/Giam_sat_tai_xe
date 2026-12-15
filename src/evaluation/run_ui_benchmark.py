@@ -6,6 +6,7 @@ includes UI delivery, not physical display latency. Run run_ui_soak separately.
 
 from __future__ import annotations
 
+import argparse
 import gc
 import json
 import os
@@ -17,7 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import psutil
-from PySide6.QtCore import QEventLoop, QThread, QTimer
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QThread, QTimer, Qt
 from PySide6.QtWidgets import QApplication
 
 from src.config import BaselineConfig, DEFAULT_CONFIG_PATH
@@ -29,6 +30,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 VID_480P = PROJECT_ROOT / "data" / "external_rgb" / "eyeblink8" / "eyeblink8" / "1" / "26122013_223310_cam.avi"
 VID_720P = PROJECT_ROOT / "data" / "external_rgb" / "nitymed" / "DSM_Dataset-HDTV720" / "Microsleep" / "Female" / "HDTV720" / "P1042787_720.mp4"
 OUT_DIR = PROJECT_ROOT / "artifacts" / "evaluation"
+
+
+class _PaintCounter(QObject):
+    """Detect repaint requests that the platform skipped, e.g. a minimized window."""
+
+    def __init__(self, canvas):
+        super().__init__(canvas)
+        self.count = 0
+        canvas.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Paint:
+            self.count += 1
+        return False
 
 
 def _pct(values: list[float], p: float) -> float:
@@ -59,9 +74,12 @@ def _run_scenario(
         enable_logging=False,
     )
     win = MainWindow(config=config, prefs=prefs)
+    # Apply the same release policy when measuring an older dashboard too.
+    win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     win.resize(win_size[0], win_size[1])
     win.show()
     app.processEvents()
+    paints = _PaintCounter(win.live_view.canvas)
 
     slot = LatestFrameSlot()
     worker = MonitoringWorker(
@@ -98,7 +116,6 @@ def _run_scenario(
         lag = max(0.0, dt_ms - 16.0)
         ui_tick_lags_ms.append(lag)
 
-    t_wall0 = time.perf_counter()
     t_first_frame: list[float] = []
 
     def _on_frame() -> None:
@@ -113,10 +130,15 @@ def _run_scenario(
             t_first_frame.append(time.perf_counter())
             proc.cpu_percent()
             ui_tick_lags_ms.clear()
+        before = paints.count
         t0 = time.perf_counter()
         win.live_view.render_packet(pkt)
         win.live_view.canvas.repaint()
         r_ms = (time.perf_counter() - t0) * 1000.0
+        if paints.count == before:
+            errors.append(f"No synchronous canvas paint at frame {pkt.frame_index}")
+            worker.request_stop()
+            return
         inf_ms_samples.append(pkt.inference_ms)
         render_ms_samples.append(r_ms)
         e2e_ms_samples.append((time.perf_counter() - pkt.capture_started) * 1000.0)
@@ -148,25 +170,37 @@ def _run_scenario(
     timer.stop()
     cpu = proc.cpu_percent()
 
-    win.close()
+    actual_size = f"{win.width()}x{win.height()}"
+    canvas = win.live_view.canvas
+    canvas_size = f"{canvas.width()}x{canvas.height()}"
+    paint_events = paints.count
+    if not win.close():
+        raise RuntimeError(f"Cannot close benchmark window for {name}")
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
     gc.collect()
+    if any(isinstance(widget, MainWindow) for widget in app.topLevelWidgets()):
+        raise AssertionError(f"Dashboard still alive after {name}")
 
     summary = finished_holder[0]
     frames_inf = summary.frames_processed
     frames_disp = len(render_ms_samples)
 
-    if errors or frames_inf != max_frames or frames_disp + slot.display_frames_dropped != frames_inf:
+    if (errors or summary.ended_reason != "EOF" or frames_inf != max_frames
+            or frames_disp + slot.display_frames_dropped != frames_inf):
         raise AssertionError((errors, summary, frames_disp))
     return {
         "scenario": name,
         "video": video_path.name,
         "video_resolution": resolution_tag,
         "window_size": f"{win_size[0]}x{win_size[1]}",
+        "actual_window_size": actual_size,
+        "canvas_size": canvas_size,
         "ui_mode": "technical" if technical_mode else "basic",
         "evidence_status": "MEASURED_NATIVE_QT" if app.platformName() == "windows" else "MEASURED_OFFSCREEN_QT",
         "frames_inferred": frames_inf,
         "frames_displayed": frames_disp,
+        "paint_events": paint_events,
         "cold_start_ms": cold_start_ms,
         "steady_wall_sec": round(t_steady, 3),
         "inference_throughput_fps": round((frames_inf - 1) / t_steady, 2),
@@ -194,6 +228,10 @@ def _run_scenario(
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--label", default="local", choices=("before", "after", "local"))
+    parser.add_argument("--rounds", type=int, choices=range(1, 6), default=1)
+    args = parser.parse_args()
     app = QApplication.instance() or QApplication(["run_ui_benchmark"])
     if app.platformName() not in ("windows", "offscreen"):
         raise RuntimeError(f"Unsupported platform: {app.platformName()}")
@@ -205,7 +243,8 @@ def main() -> int:
         for mode in ("basic", "technical")
     ]
     results = []
-    for name, vid, res_tag, wsz, tech in scenarios:
+    # Repeat the same ordered matrix, with a new window and engine for each measurement.
+    for name, vid, res_tag, wsz, tech in scenarios * args.rounds:
         print(f"[Benchmark] Running {name} ...")
         row = _run_scenario(
             app,  # type: ignore[arg-type]
@@ -224,9 +263,10 @@ def main() -> int:
             f"rss={row['peak_rss_mib']}MiB | dropped={row['display_frames_dropped']}"
         )
 
-    output = OUT_DIR / f"handover_{app.platformName()}.json"
+    output = OUT_DIR / "ui_02" / f"{args.label}_{app.platformName()}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     payload = {"platform": app.platformName(), "device_pixel_ratio": app.devicePixelRatio(),
+               "rounds": args.rounds, "logical_cpus": psutil.cpu_count(),
                "latency": "read start to synchronous canvas repaint, displayed frames only",
                "scenarios": results}
     output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

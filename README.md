@@ -2,9 +2,11 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-**DMS-HANDOVER-QA-01** · Nhánh `dms-handover-qa-01` · [Báo cáo kiểm thử và phạm vi đã xác minh](docs/evaluation/HANDOVER_QA_01.md) · [Ảnh chụp PySide6](artifacts/ui_screenshots/handover/)
+**DMS-UI-02** · Nhánh `dms-ui-02` · [Biên bản kiểm chứng](docs/evaluation/DMS_UI_02.md) · [Ảnh trước/sau và đủ năm màn hình](artifacts/ui_screenshots/ui_02/README.md)
 
-**`DMS_HANDOVER_QA_01_READY_FOR_REVIEW`** · Hồi quy đạt 152/152, SHA-256 khớp 13/13, CLI và Desktop khớp 88.861 khung trên 30 video Dev và 6 video minh họa. Có 12/16 cấu hình đạt 30 FPS. Bốn cấu hình 720p còn lại đạt 27,43–29,69 FPS. Xem [benchmark Windows](artifacts/evaluation/handover_windows.json) và [offscreen](artifacts/evaluation/handover_offscreen.json).
+**DMS_UI_02_READY_FOR_REVIEW** · 175/175 test, 13/13 SHA-256 khớp, `pip check` không có xung đột. Benchmark Windows cuối **PARTIAL** với 11/24 lượt. Vòng đầu 720p đạt 22,68–29,60 FPS, dưới mục tiêu 30 FPS.
+
+Bản nền `a549c97` đã được duyệt với trạng thái `DMS_HANDOVER_QA_01_ACCEPTED_WITH_WARNINGS`. Các kết quả [kiểm thử bàn giao](docs/evaluation/HANDOVER_QA_01.md) thuộc bản nền.
 
 `run.bat` mở trực tiếp ứng dụng desktop. Cả hai màn hình giám sát dùng **Hybrid H3a + C1** và ước lượng hướng đầu Method A. CLI mặc định dùng EAR. Hai đường chạy chia sẻ `MonitoringEngine`. Bộ đệm hiển thị giữ một khung mới nhất, còn video ngoại tuyến được suy luận tuần tự theo thời gian nguồn.
 
@@ -33,11 +35,15 @@ Nhấp đúp **`run.bat`** tại thư mục gốc dự án (hoặc chạy `.\.ve
 
 | Màn hình | Chức năng chính |
 |---|---|
-| **1. Giám sát trực tiếp** | Mặc định chạy **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2` (1 camera, 1 pipeline); chọn camera, **Bắt đầu/Dừng**, **Hiệu chuẩn lại (`C`)**, bật/tắt **Âm thanh**, **Overlay**, **Cảnh báo hướng đầu (R05, mặc định tắt)**, **Chế độ kỹ thuật** (hiện 2 vùng ảnh mắt giải phẫu, EAR/SVM margin/Hybrid/Y-P-R), **Toàn màn hình (`F11`/`Esc`)**. |
-| **2. Phân tích video** | Chọn tệp video cục bộ (hỗ trợ khoảng trắng & Unicode), tiến trình theo timestamp gốc của video (không bỏ khung suy luận), Tạm dừng/Tiếp tục/Dừng, tùy chọn phát theo tốc độ thực + âm thanh (mặc định tắt). |
-| **3. Lịch sử phiên** | Đọc bất đồng bộ nhật ký `logs/session_*.csv`, bảng tóm tắt, khung chi tiết phiên, mở thư mục `logs/`, xuất báo cáo tóm tắt `.txt`. |
-| **4. Thống kê** | Biểu đồ Matplotlib tối (phân bố mẫu cảnh báo L1/L2/L3/Hướng đầu, chuỗi thời gian EAR, chuỗi thời gian Yaw/Pitch); có lưu ý khoa học không tính Accuracy/F1 trên phiên không có nhãn. |
-| **5. Cài đặt** | Tùy chỉnh an toàn lưu tại `configs/ui_preferences.json` (camera mặc định, âm lượng giới hạn `<= 0.45`, R05 opt-in), nghe thử âm thanh chuẩn (Cấp 1/2/3 & Hướng đầu), xem thông số thuật toán đóng băng (chỉ đọc) & cam kết quyền riêng tư cục bộ 100%. |
+| **1. Giám sát trực tiếp** | Chọn camera rồi nhấn **Bắt đầu giám sát**. Dùng **Tổng quan** để xem trạng thái và số sự kiện. **Kỹ thuật** hiển thị hai vùng mắt, EAR, biên SVM, quyết định Hybrid, góc đầu, thời gian nhắm mắt và bằng chứng. |
+| **2. Phân tích video** | Chọn tệp rồi nhấn **Bắt đầu**. Mặc định xử lý nhanh, tắt âm thanh. Chế độ thời gian thực phát theo dấu thời gian nguồn và tùy chọn âm thanh. Có tạm dừng, tiếp tục, dừng và tổng kết khi hết video. |
+| **3. Lịch sử phiên** | Lọc theo nguồn, chọn một dòng để xem chi tiết, mở thư mục hoặc xuất tóm tắt TXT. Đọc CSV bất đồng bộ, tối đa 100 phiên gần nhất. |
+| **4. Thống kê** | Các thẻ tổng hợp đếm sự kiện của tất cả phiên đã nạp. Biểu đồ cột đếm mẫu nhật ký cảnh báo của một phiên. Đồ thị EAR, Yaw và Pitch dùng chung trục thời gian, tối đa 600 điểm mỗi phiên. |
+| **5. Cài đặt** | Chọn các giá trị mặc định, âm lượng, quyền ghi nhật ký và chế độ phát. Nghe thử sau khi dừng phiên. Mục thuật toán nâng cao chỉ cho đọc và sao chép thông số đóng băng. |
+
+**Phím tắt desktop** · `Ctrl+1` đến `Ctrl+5` chuyển trang, `Tab` di chuyển tiêu điểm, `Space` kích hoạt nút hay công tắc, `C` hiệu chuẩn lại trên trang Giám sát, `F11` mở toàn màn hình và `Esc` trở về. Khi cửa sổ hẹp, thanh bên thu gọn thành biểu tượng có chú thích.
+
+**Viền mắt** · Bật/tắt ngay ở Giám sát hoặc Video. Viền bình thường dùng Muted Teal `#65B8A6` ở độ đục 72%, khử răng cưa và giữ màu khi chớp mắt thông thường. Viền camera và hai vùng mắt dùng chung màu trạng thái. Dải cảnh báo bên dưới ảnh nêu rõ cấp 1, 2 hoặc 3. Xem [ảnh trước](artifacts/ui_screenshots/ui_02/before_1366x768.png) và [sau](artifacts/ui_screenshots/ui_02/live_1366x768.png) ở cùng khung mô phỏng.
 
 `configs/ui_preferences.json` lưu tùy chọn cục bộ của người dùng. Ứng dụng kiểm tra kiểu và giới hạn giá trị trước khi áp dụng vào bản sao cấu hình. Ba tệp `baseline_config.json`, `eye_recognition_freeze.json` và `head_pose_freeze.json` thuộc cấu hình đóng băng, chỉ đọc từ giao diện.
 
@@ -47,7 +53,7 @@ Nhấp đúp **`run.bat`** tại thư mục gốc dự án (hoặc chạy `.\.ve
 
 ## Hệ thống âm thanh cảnh báo 3 cấp (Cấu hình thử nghiệm)
 
-Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) và phục hồi mắt mở (`0.5s`) được giữ nguyên từ `DMS-BASE-03` và có thể cấu hình tại `configs/baseline_config.json`:
+Các ngưỡng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) và phục hồi mắt mở (`0.5s`) thuộc cấu hình đóng băng trong `configs/baseline_config.json`.
 
 | Cấp | Ngưỡng nhắm mắt | Dạng âm thanh (Experimental Default) | Thời lượng mẫu | Chu kỳ lặp (start-to-start) | Âm lượng (tối đa `0.45`) |
 |---|---|---|---:|---:|---:|
@@ -96,7 +102,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe main.py --source 0 --no-audio --no-log
 ```
 
-**Phím tắt trong cửa sổ giám sát** (hỗ trợ thay đổi kích thước, phóng to, toàn màn hình và giữ nguyên tỷ lệ khung hình):
+**Phím tắt riêng của cửa sổ OpenCV CLI** (hỗ trợ thay đổi kích thước, phóng to, toàn màn hình và giữ nguyên tỷ lệ khung hình):
 - `Q` hoặc `ESC`: Thoát an toàn
 - `C`: Hiệu chuẩn lại (re-calibrate EAR & góc đầu trung tính)
 - `F`: Bật/tắt toàn màn hình (fullscreen)
@@ -150,13 +156,19 @@ Các lệnh ở mục này mô tả lịch sử tái lập trên môi trường 
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Các lệnh dưới đây ghi lại cách tái lập trong bản sao riêng vì chúng ghi đè `artifacts/evaluation/handover_*.json`. Chạy từng phép đo riêng khi máy rảnh. Lệnh đối chiếu dùng video Dev trong `data/external_rgb/` và báo cáo riêng sáu video minh họa Simuletic. Benchmark mặc định dùng Qt offscreen. Để đo trên Windows, đặt `$env:QT_QPA_PLATFORM = "windows"` trong phiên PowerShell riêng trước khi gọi benchmark.
+Các kiểm tra giao diện dùng Qt offscreen và dữ liệu Dev có sẵn. Chạy từng phép đo khi máy rảnh. `--label local` lưu số đo riêng trong `artifacts/evaluation/ui_02/`. Đối chiếu đại diện dùng hai video ngắn đến EOF cùng bốn đoạn Dev. Chạy trong bản sao riêng nếu cần giữ nguyên `dev_parity.json`.
 
 ```powershell
-.\.venv\Scripts\python.exe -m src.evaluation.run_handover_parity
-.\.venv\Scripts\python.exe -m src.evaluation.run_ui_benchmark
-.\.venv\Scripts\python.exe -m src.evaluation.run_ui_soak --minutes 30
+.\.venv\Scripts\python.exe -m pip check
+$env:QT_QPA_PLATFORM = "offscreen"
+.\.venv\Scripts\python.exe -m src.evaluation.run_ui_parity
+.\.venv\Scripts\python.exe -m src.evaluation.run_ui_benchmark --label local --rounds 3
+$env:QT_QPA_PLATFORM = "windows"
+.\.venv\Scripts\python.exe -m src.evaluation.run_ui_benchmark --label local --rounds 3
+.\.venv\Scripts\python.exe -m src.evaluation.profile_desktop --label local --isolated
 ```
+
+Bằng chứng cũ về 36 video và lượt chạy bền thuộc [DMS-HANDOVER-QA-01](docs/evaluation/HANDOVER_QA_01.md). Xem [biên bản UI-02](docs/evaluation/DMS_UI_02.md) để biết điều kiện đo mới, giới hạn DPI và cách chụp ảnh bằng dữ liệu mô phỏng.
 
 ---
 
@@ -175,12 +187,13 @@ Các lệnh dưới đây ghi lại cách tái lập trong bản sao riêng vì 
 - `src/head_pose.py` & `configs/head_pose_freeze.json`: Ước lượng hướng đầu Method A (`transform_matrix`), hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), phát hiện mất tập trung theo thời gian (`HeadDistractionAnalyzer`), và phân xử ưu tiên cảnh báo thống nhất (`AlertArbitrator`).
 - `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `run_calibration_dev_experiments.py`, `run_locked_rgb_evaluation.py`, `run_runtime_verification.py`, `run_head_pose_dev_evaluation.py`, `generate_eval_charts.py`, `rgb_eval.py` & `rgb_annotator.py`.
 - `configs/eye_recognition_freeze.json`, `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md` & `docs/evaluation/HEAD_POSE_EVALUATION.md`: Bản đặc tả đóng băng và báo cáo đánh giá độc lập cuối cùng kèm 5 biểu đồ (`artifacts/evaluation/charts/`).
-- `tests/` gồm 128 test nền và 24 test tiếp quản trong `test_handover_qa.py` (152 test).
+- `tests/` gồm 128 test nền, 24 test tiếp quản trong `test_handover_qa.py` và 23 test desktop trong `test_dms_ui_02.py` (175 test).
 
 ---
 
 ## Xử lý sự cố thường gặp
 
+- **Đang nạp mô hình** · Một số lần khởi tạo MediaPipe trên Windows mất khoảng 7–10 giây. Nút Dừng ghi nhận yêu cầu hủy ngay, sau đó ứng dụng chờ thư viện trả quyền điều khiển để đóng tài nguyên.
 - **Thiếu `.venv`:** Chạy `setup.bat` để tạo môi trường ảo và kiểm tra thư viện.
 - **Thiếu `models/face_landmarker.task`:** Chạy `.\.venv\Scripts\python.exe -m src.model_downloader`.
 - **Thiếu `models/eye_state_svm.joblib`** — Khôi phục đúng bản SVM đóng băng và kiểm tra SHA-256 theo `configs/eye_recognition_freeze.json`. Chế độ Hybrid trong `run.bat` yêu cầu cả hai model. Có thể chạy EAR thuần qua CLI (`main.py --source 0 --mode ear --calibrate`).

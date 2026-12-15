@@ -1,7 +1,7 @@
 """PySide6 cooperative worker thread, bounded 1-slot frame buffer, and async history loader.
 
 Architecture guarantees (DMS-UI-01 Phase C & H):
-- Inference runs on ONE worker thread (`MonitoringWorker(QThread)`) using the single canonical
+- Inference runs on ONE Python-managed thread using the single canonical
   `MonitoringEngine`, `VideoSource`, `AlertSystem`, and `SessionLogger`.
 - ZERO QWidget calls from worker thread; communicates strictly via Qt Signals & bounded slot.
 - `LatestFrameSlot` enforces max buffer size = 1 for display frames so the UI event queue
@@ -22,17 +22,16 @@ import math
 from pathlib import Path
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple
 
 import cv2
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtGui import QImage
 
 from src.alert_system import AlertSystem
 from src.calibration import CalibrationProfile, CalibrationProgressInfo
 from src.config import BaselineConfig
 from src.head_pose import ArbitratedAlert, HeadPoseSnapshot
-from src.hud import draw_eye_contours
 from src.monitoring_engine import MonitoringEngine
 from src.session_logger import SessionLogger
 from src.temporal_detector import DriverStateSnapshot
@@ -60,6 +59,9 @@ class DisplayFramePacket:
     video_fps: float
     display_frames_dropped: int
     capture_started: float = 0.0
+    # Detached source pixels, only for Qt painting after inference (at most 2 x 16).
+    contours: tuple[tuple[tuple[int, int], ...], ...] = ()
+    mirrored: bool = False
 
 
 class LatestFrameSlot:
@@ -120,9 +122,15 @@ class SessionFinishedSummary:
     error_message: str = ""
 
 
-class MonitoringWorker(QThread):
-    """Canonical worker running MonitoringEngine + AlertSystem + SessionLogger off UI thread."""
+class MonitoringWorker(QObject):
+    """One cooperative thread per session, with Qt signals for delivery.
 
+    On CPython 3.12, threading.current_thread() inside an externally created
+    QThread can leave a dummy thread registered after exit. MediaPipe's serial
+    dispatcher calls it. A Python-created thread unregisters itself on exit.
+    """
+
+    finished = Signal()
     frame_available = Signal()
     status_changed = Signal(str, str)       # (state_code, vi_message)
     error_occurred = Signal(str)
@@ -165,6 +173,24 @@ class MonitoringWorker(QThread):
         self._audio_enabled = bool(self._config.enable_audio)
         self._head_warning_enabled = bool(self._config.enable_head_pose_warning)
         self._head_warning_dirty = False
+        self._thread = threading.Thread(target=self._run_session, name="MonitoringWorker", daemon=False)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _run_session(self) -> None:
+        try:
+            self.run()
+        finally:
+            self.finished.emit()
+
+    def isRunning(self) -> bool:
+        return self._thread.is_alive()
+
+    def wait(self, wait_ms: int | None = None) -> bool:
+        if self.isRunning():
+            self._thread.join(None if wait_ms is None else max(0, wait_ms) / 1000)
+        return not self.isRunning()
 
     def request_stop(self) -> None:
         self._stop_event.set()
@@ -196,7 +222,7 @@ class MonitoringWorker(QThread):
             self._head_warning_enabled = bool(enabled)
             self._head_warning_dirty = True
 
-    def run(self) -> None:  # type: ignore[override]
+    def run(self) -> None:
         video: VideoSource | None = None
         engine: MonitoringEngine | None = None
         alerter: AlertSystem | None = None
@@ -212,13 +238,20 @@ class MonitoringWorker(QThread):
         inference_ms_total = 0.0
 
         try:
-            self.status_changed.emit("OPENING", "Đang mở nguồn camera/video và nạp mô hình…")
+            if self._stop_event.is_set():
+                return
+            self.status_changed.emit("INITIALIZING", "Đang nạp mô hình")
             engine = MonitoringEngine(
                 config=self._config,
                 mode=self._mode,
                 compare_mode=self._compare_mode,
                 run_calibration=self._run_calibration,
             )
+            # Model creation is a blocking library call. Honour a Stop received
+            # during it before opening a device or creating a session on disk.
+            if self._stop_event.is_set():
+                return
+            self.status_changed.emit("OPENING", "Đang mở nguồn")
             alerter = AlertSystem(
                 cooldown_sec=self._config.alert_cooldown_sec,
                 enable_audio=self._audio_enabled,
@@ -230,11 +263,15 @@ class MonitoringWorker(QThread):
                 config=self._config,
             )
 
+            if self._stop_event.is_set():
+                return
             video = VideoSource(
                 source=self._source,
                 width=self._config.camera_width,
                 height=self._config.camera_height,
             )
+            if self._stop_event.is_set():
+                return
             is_live = video.is_live
             total_video_frames = video.frame_count
             video_fps = float(video.nominal_fps or 30.0)
@@ -369,14 +406,14 @@ class MonitoringWorker(QThread):
                         head_distraction_episodes=res.head_snapshot.distraction_episode_count,
                     )
 
-                # Prepare Qt-owned QImage copy for display (never mutating raw inference buffer)
-                disp = packet.frame.copy() if (show_overlay or (is_live and self._config.mirror_webcam)) else packet.frame
+                # Keep the display image clean. The canvas draws only displayed contours,
+                # in screen coordinates so a large preview cannot amplify the stroke.
+                contours = ()
                 if show_overlay and res.left_contour is not None and res.right_contour is not None:
-                    draw_eye_contours(disp, res.left_contour, res.right_contour, res.snapshot.eye_state)
-                if is_live and self._config.mirror_webcam:
-                    disp = cv2.flip(disp, 1)
-
-                frame_qimg = bgr_to_owned_qimage(disp)
+                    contours = tuple(tuple(map(tuple, points.tolist()))
+                                     for points in (res.left_contour, res.right_contour))
+                mirrored = is_live and self._config.mirror_webcam
+                frame_qimg = bgr_to_owned_qimage(cv2.flip(packet.frame, 1) if mirrored else packet.frame)
                 left_roi_qimg = right_roi_qimg = None
                 if tech_mode and res.dual_roi is not None:
                     if res.dual_roi.left.roi_bgr is not None and res.dual_roi.left.roi_bgr.size > 0:
@@ -386,6 +423,8 @@ class MonitoringWorker(QThread):
 
                 pkt = DisplayFramePacket(
                     capture_started=capture_started,
+                    contours=contours,
+                    mirrored=mirrored,
                     frame_qimage=frame_qimg,
                     left_roi_qimage=left_roi_qimg,
                     right_roi_qimage=right_roi_qimg,
@@ -453,7 +492,8 @@ class MonitoringWorker(QThread):
                 blink_count=last_snap.blink_count if last_snap is not None else 0,
                 eye_episode_count=last_snap.episode_count if last_snap is not None else 0,
                 head_episode_count=engine.head_analyzer._episode_count if engine is not None else 0,
-                duration_sec=round(last_ts_sec if not is_live else (time.perf_counter() - t_start_wall), 2),
+                duration_sec=round(time.perf_counter() - t_start_wall, 2)
+                if is_live and engine is not None and engine.frames_processed else round(last_ts_sec, 2),
                 avg_inference_fps=avg_fps,
                 display_frames_dropped=self.frame_slot.display_frames_dropped,
                 log_path=log_path,
@@ -501,6 +541,14 @@ def _finite(value: str | None) -> float | None:
     return number if math.isfinite(number) else None
 
 
+class _ChartPoint(NamedTuple):
+    timestamp: float
+    values: tuple[float | None, ...]
+    level: int
+    index: int
+    last_missing: tuple[int, ...]
+
+
 def parse_session_csv_record(
     csv_path: Path, max_timeline_points: int = 600, *, cancelled: Callable[[], bool] | None = None
 ) -> SessionHistoryRecord:
@@ -524,6 +572,9 @@ def parse_session_csv_record(
     levels = [0, 0, 0, 0]
     stride = 1
     sampled = []
+    # Track gaps independently. A single missing value can otherwise disappear
+    # when we double the stride or skip a row in a long session.
+    missing = [-1, -1, -1]
     last = None
     with csv_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -544,8 +595,12 @@ def parse_session_csv_record(
             level = int(_finite(row.get("alert_level")) or 0)
             level = level if 0 <= level <= 3 else 0
             levels[level] += 1
-            last = (end or 0.0, _finite(row.get("ear_avg")), _finite(row.get("rel_yaw_deg")),
-                    _finite(row.get("rel_pitch_deg")), level)
+            values = (_finite(row.get("ear_avg")), _finite(row.get("rel_yaw_deg")),
+                      _finite(row.get("rel_pitch_deg")))
+            for index, value in enumerate(values):
+                if value is None:
+                    missing[index] = n
+            last = _ChartPoint(end or 0.0, values, level, n, tuple(missing))
             if n % stride == 0:
                 if len(sampled) >= max_timeline_points:
                     sampled = sampled[::2]
@@ -557,6 +612,17 @@ def parse_session_csv_record(
         if len(sampled) == max_timeline_points:
             sampled.pop()
         sampled.append(last)
+
+    def timeline(channel):
+        data = [point.values[channel] for point in sampled]
+        for i in range(1, len(sampled)):
+            # Mask one bucket, without shifting timestamps or adding chart points.
+            previous, current = sampled[i - 1], sampled[i]
+            if previous.index < current.last_missing[channel] < current.index and data[i - 1] is not None:
+                pos = i - 1 if i > 1 and i == len(data) - 1 else i
+                data[pos] = None
+        return data
+
     return SessionHistoryRecord(
         session_id=str(meta.get("session_id") or csv_path.stem),
         csv_path=str(csv_path),
@@ -567,9 +633,9 @@ def parse_session_csv_record(
         row_count=n, blink_count=blinks, eye_episodes=eye_eps, head_episodes=head_eps,
         tracking_ok_pct=round(100 * trk_ok / n, 1) if n else 0.0,
         l1_rows=levels[1], l2_rows=levels[2], l3_rows=levels[3], head_warn_rows=head_warn,
-        ts_series=[x[0] for x in sampled], ear_series=[x[1] for x in sampled],
-        yaw_series=[x[2] for x in sampled], pitch_series=[x[3] for x in sampled],
-        alert_series=[x[4] for x in sampled],
+        ts_series=[x.timestamp for x in sampled], ear_series=timeline(0),
+        yaw_series=timeline(1), pitch_series=timeline(2),
+        alert_series=[x.level for x in sampled],
     )
 
 

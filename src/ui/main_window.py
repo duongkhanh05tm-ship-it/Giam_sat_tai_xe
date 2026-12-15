@@ -7,7 +7,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
-    QLabel,
+    QButtonGroup,
     QMainWindow,
     QPushButton,
     QStackedWidget,
@@ -23,11 +23,11 @@ from src.ui.theme import TOKENS, build_dark_stylesheet, ensure_vietnamese_fonts_
 from src.ui.views_analytics import HistoryView, StatisticsView
 from src.ui.views_monitoring import LiveMonitoringView, VideoAnalysisView
 from src.ui.views_settings import SettingsView
-from src.ui.widgets import StatusBadge
+from src.ui.widgets import StatusBadge, button, divider, icon_label, label
 
 
 class MainWindow(QMainWindow):
-    """Unified single-window PySide6 Desktop Monitoring Dashboard (DMS-UI-01)."""
+    """Unified single-window PySide6 Desktop Monitoring Dashboard (DMS-UI-02)."""
 
     NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
         ("live", "Giám sát trực tiếp", "camera"),
@@ -44,6 +44,9 @@ class MainWindow(QMainWindow):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        # The dashboard owns the session and signal connections. A successful
+        # close ends this window's lifetime, including when Qt itself stays up.
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.base_config = config if config is not None else BaselineConfig.load(DEFAULT_CONFIG_PATH)
         self.prefs = prefs if prefs is not None else UIPreferences.load()
 
@@ -55,65 +58,89 @@ class MainWindow(QMainWindow):
 
         self._nav_buttons: dict[str, QPushButton] = {}
         self._is_preview_fullscreen = False
+        self._was_maximized = False
+        self._compact = None
         self._build_ui()
         self._setup_shortcuts()
         self.switch_screen("live")
 
     def _build_ui(self) -> None:
         central = QWidget()
+        central.setObjectName("Page")
         self.setCentralWidget(central)
         shell = QHBoxLayout(central)
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
+        self.setWindowIcon(make_vector_icon("brand", size=48))
 
-        # === Compact Left Navigation Sidebar ===
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setFixedWidth(205)
-        sb_lay = QVBoxLayout(self.sidebar)
-        sb_lay.setContentsMargins(10, 14, 10, 12)
-        sb_lay.setSpacing(6)
-
-        brand = QLabel(APP_TITLE_VI)
-        brand.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {TOKENS.text_primary}; padding: 4px 6px; background: transparent;")
-        sub = QLabel("Nhóm 13 • Hybrid H3a + C1")
-        sub.setStyleSheet(f"font-size: 11px; color: {TOKENS.text_muted}; padding: 0px 6px 10px 6px; background: transparent;")
-        sb_lay.addWidget(brand)
-        sb_lay.addWidget(sub)
-
-        for key, label, icon_name in self.NAV_ITEMS:
-            btn = QPushButton(label)
-            btn.setProperty("navButton", True)
-            btn.setProperty("active", False)
-            btn.setIcon(make_vector_icon(icon_name, TOKENS.text_secondary, 18))
-            btn.setIconSize(QSize(18, 18))
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda _chk=False, k=key: self.switch_screen(k))
-            sb_lay.addWidget(btn)
+        rail = QVBoxLayout(self.sidebar)
+        rail.setContentsMargins(12, 20, 12, 18)
+        rail.setSpacing(6)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(6, 0, 0, 0)
+        brand.setSpacing(10)
+        brand.addWidget(icon_label("brand", 36))
+        identity = QVBoxLayout()
+        identity.setSpacing(1)
+        title = label(APP_TITLE_VI, "brand")
+        subtitle = label("Nhóm 13  ·  Học máy", "caption")
+        identity.addWidget(title)
+        identity.addWidget(subtitle)
+        brand.addLayout(identity, 1)
+        rail.addLayout(brand)
+        rail.addSpacing(24)
+        self._wide_only = [title, subtitle]
+        self.nav_group = QButtonGroup(self)
+        for index, (key, name, icon) in enumerate(self.NAV_ITEMS):
+            if index in (0, 2):
+                if index:
+                    rail.addSpacing(18)
+                section = label("  " + ("THEO DÕI" if index == 0 else "DỮ LIỆU"), "section")
+                rail.addWidget(section)
+                self._wide_only.append(section)
+            if key == "settings":
+                rail.addStretch(1)
+                rail.addWidget(divider())
+                rail.addSpacing(5)
+            btn = button(name, lambda k=key: self.switch_screen(k), icon, "nav")
+            btn.setCheckable(True)
+            btn.setAccessibleName(name)
+            btn.setToolTip(f"{name}   Ctrl+{index + 1}")
+            btn.setIconSize(QSize(21, 21))
+            self.nav_group.addButton(btn)
+            rail.addWidget(btn)
             self._nav_buttons[key] = btn
 
-        sb_lay.addStretch(1)
-        foot = QLabel("Phím tắt:\n[F11] Toàn màn hình\n[C] Hiệu chuẩn lại")
-        foot.setStyleSheet(f"font-size: 11px; color: {TOKENS.text_muted}; padding: 6px; background: transparent;")
-        sb_lay.addWidget(foot)
+        privacy = QHBoxLayout()
+        privacy.setContentsMargins(13, 8, 0, 0)
+        shield = icon_label("shield", 19, TOKENS.text_muted)
+        shield.setToolTip("Xử lý cục bộ trên máy")
+        privacy.addWidget(shield)
+        local = label("Xử lý cục bộ", "caption")
+        self._wide_only.append(local)
+        privacy.addWidget(local, 1)
+        rail.addLayout(privacy)
         shell.addWidget(self.sidebar)
+        self._set_compact(False)
 
-        # === Right Main Column: Header + Stacked 5 Screens ===
         right_col = QVBoxLayout()
         right_col.setContentsMargins(0, 0, 0, 0)
         right_col.setSpacing(0)
-
         self.header = QFrame()
-        self.header.setObjectName("TopHeader")
-        self.header.setFixedHeight(50)
-        h_lay = QHBoxLayout(self.header)
-        h_lay.setContentsMargins(16, 6, 16, 6)
-        self.header_title = QLabel("Giám sát trực tiếp")
-        self.header_title.setStyleSheet(f"font-size: 15px; font-weight: 600; color: {TOKENS.text_primary}; background: transparent;")
-        self.session_pill = StatusBadge("Chưa bắt đầu", "muted")
-        h_lay.addWidget(self.header_title)
-        h_lay.addStretch(1)
-        h_lay.addWidget(self.session_pill)
+        self.header.setFixedHeight(76)
+        row = QHBoxLayout(self.header)
+        row.setContentsMargins(22, 0, 22, 0)
+        row.setSpacing(14)
+        self.header_title = label("", "title")
+        self.session_pill = StatusBadge()
+        row.addWidget(self.header_title, 1)
+        row.addWidget(self.session_pill)
+        expand = button("F11", self.toggle_preview_fullscreen, "expand")
+        expand.setToolTip("Toàn màn hình (F11) · Thoát bằng Esc")
+        expand.setAccessibleName("Toàn màn hình")
+        row.addWidget(expand)
         right_col.addWidget(self.header)
 
         self.stack = QStackedWidget()
@@ -140,9 +167,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.settings_view)
 
         # Wire cross-screen signals cleanly
-        self.live_view.session_status_changed.connect(self._update_header_status)
-        self.video_view.session_status_changed.connect(self._update_header_status)
-        self.live_view.fullscreen_requested.connect(self.toggle_preview_fullscreen)
+        self.live_view.session_status_changed.connect(self._refresh_header)
+        self.video_view.session_status_changed.connect(self._refresh_header)
         self.live_view.session_completed.connect(lambda _s: self._refresh_analytics_data())
         self.video_view.session_completed.connect(lambda _s: self._refresh_analytics_data())
         self.history_view.records_updated.connect(self.stats_view.set_records)
@@ -154,20 +180,36 @@ class MainWindow(QMainWindow):
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence("F11"), self).activated.connect(self.toggle_preview_fullscreen)
         QShortcut(QKeySequence("Escape"), self).activated.connect(self._exit_preview_fullscreen)
-        QShortcut(QKeySequence("C"), self).activated.connect(self.live_view.request_recalibration)
+        QShortcut(QKeySequence("C"), self.live_view).activated.connect(self.live_view.request_recalibration)
 
-    def switch_screen(self, key: str) -> None:
-        idx_map = {k: i for i, (k, _, _) in enumerate(self.NAV_ITEMS)}
-        if key not in idx_map:
+    def _set_compact(self, compact: bool):
+        if self._compact == compact:
             return
-        self.stack.setCurrentIndex(idx_map[key])
-        title_map = {k: lbl for k, lbl, _ in self.NAV_ITEMS}
-        self.header_title.setText(title_map[key])
-        for k, btn in self._nav_buttons.items():
-            btn.setProperty("active", k == key)
+        self._compact = compact
+        self.sidebar.setFixedWidth(74 if compact else 218)
+        for item in self._wide_only:
+            item.setVisible(not compact)
+        for index, (key, name, _) in enumerate(self.NAV_ITEMS):
+            btn = self._nav_buttons[key]
+            btn.setText("" if compact else "  " + name)
+            btn.setShortcut(QKeySequence(f"Ctrl+{index + 1}"))
+            btn.setProperty("compact", compact)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
+    def resizeEvent(self, event):
+        self._set_compact(event.size().width() < 1200)
+        super().resizeEvent(event)
+
+    def switch_screen(self, key: str) -> None:
+        if key not in self._nav_buttons:
+            return
+        self.stack.setCurrentIndex(list(self._nav_buttons).index(key))
+        self.header_title.setText(self._nav_buttons[key].accessibleName())
+        self._nav_buttons[key].setChecked(True)
+        if self.focusWidget() in self._nav_buttons.values():
+            self._nav_buttons[key].setFocus()
+        self._refresh_header()
         if key in ("history", "stats"):
             self._refresh_analytics_data()
 
@@ -180,16 +222,34 @@ class MainWindow(QMainWindow):
         self.live_view.apply_preferences(prefs)
         self.video_view.apply_preferences(prefs)
 
+    def _refresh_header(self) -> None:
+        """Keep an active monitor visible on every page. Completed results belong to their view."""
+        monitors = (self.live_view, self.video_view)
+        current = self.stack.currentWidget()
+        owner = next((v for v in monitors if v.is_running), current)
+        # Only the active preview can replace the header with its own status strip.
+        self.header.setVisible(not self._is_preview_fullscreen or owner is not current or current not in monitors)
+        if owner in monitors:
+            self._update_header_status(*owner.session_status)
+        else:
+            self.session_pill.hide()
+
     def _update_header_status(self, code: str, text: str) -> None:
         level_map = {
             "IDLE": "muted",
+            "INITIALIZING": "accent",
             "OPENING": "accent",
             "CALIBRATING": "accent",
             "MONITORING": "ok",
+            "PAUSED": "amber",
+            "DONE": "ok",
+            "LOST": "amber",
+            "L1": "l1", "L2": "l2", "L3": "l3",
             "STOPPING": "amber",
             "ERROR": "l3",
         }
         self.session_pill.set_badge(text, level_map.get(code, "muted"))
+        self.session_pill.show()
 
     def _stop_live_if_running(self) -> bool:
         self.settings_view.stop_preview()
@@ -207,10 +267,14 @@ class MainWindow(QMainWindow):
     def toggle_preview_fullscreen(self) -> None:
         self._is_preview_fullscreen = not self._is_preview_fullscreen
         self.sidebar.setVisible(not self._is_preview_fullscreen)
-        self.header.setVisible(not self._is_preview_fullscreen)
+        self._refresh_header()
         self.live_view.side_scroll.setVisible(not self._is_preview_fullscreen)
+        self.video_view.side_scroll.setVisible(not self._is_preview_fullscreen)
         if self._is_preview_fullscreen:
+            self._was_maximized = self.isMaximized()
             self.showFullScreen()
+        elif self._was_maximized:
+            self.showMaximized()
         else:
             self.showNormal()
 
