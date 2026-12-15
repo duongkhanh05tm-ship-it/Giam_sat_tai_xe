@@ -90,6 +90,15 @@ if errorlevel 1 (
     goto :FAIL
 )
 
+echo Đang kiểm tra giao diện desktop PySide6...
+"%VENV_PY%" -c "import PySide6; print('[OK] PySide6:', PySide6.__version__)" >nul 2>&1
+if errorlevel 1 (
+    echo [THIẾU] Chưa cài đặt PySide6 trong .venv.
+    echo         Hãy chạy lại setup.bat và chọn [Y] để cài đặt requirements.txt.
+    goto :FAIL
+)
+"%VENV_PY%" -c "import PySide6; print('[OK] PySide6:', PySide6.__version__)"
+
 echo.
 echo [4/4] Kiểm tra các tệp model cục bộ [không tự động tải dataset hoặc huấn luyện]...
 set "MISSING_ANY=0"

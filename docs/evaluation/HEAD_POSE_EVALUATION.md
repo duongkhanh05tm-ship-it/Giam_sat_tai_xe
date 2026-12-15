@@ -80,9 +80,11 @@ Trên `30` video Dev (`Eyeblink8+TalkingFace Dev` + `NITYMED+FL3D Dev`, không c
 
 ## 5. Failure Cases & Hạn chế Trung thực
 
-1. **Góc quay mặt cực lớn (`|yaw| > 60°` trên `AFLW2000-3D`):** MediaPipe không phát hiện được khuôn mặt ở `~10–12%` ảnh góc nghiêng cực đoan (`Cov = 88.2% / 89.7%` trên toàn bộ `±99°`, so với `99.6% / 98.9%` trong dải lái xe `±35°`). Ở góc cực lớn, tài xế quay hẳn sang bên sẽ rơi vào `TRACKING_LOST / UNKNOWN` (đã hiển thị cảnh báo mất dấu rõ ràng, không coi là `NORMAL`).
-2. **Thiếu GT sự kiện hướng đầu trên video thật:** `Event Precision / Recall / F1` trên video lái xe thật giữ nguyên trạng thái **`NOT_VERIFIED`** (do `BIWI` HTTP 403, `DD-Pose` & `DMD` yêu cầu đăng ký học thuật).
-3. **Webcam sống & loa vật lý:** Giữ **`NOT_VERIFIED`** theo kế hoạch hoãn kiểm thử thủ công đến sau giai đoạn PySide6 của Owner.
+1. **Tách tập `AFLW2000-3D` theo mức ảnh (image-level split):** Tập `AFLW2000-3D` không cung cấp `subject_id` chính thức nên chia `60/40` là image-level split, chưa xác minh tính độc lập tuyệt đối theo chủ thể (`subject independence`).
+2. **Góc quay mặt cực lớn (`|yaw| > 60°` trên `AFLW2000-3D`):** MediaPipe không phát hiện được khuôn mặt ở `~10–12%` ảnh góc nghiêng cực đoan (`Cov = 88.2% / 89.7%` trên toàn bộ `±99°`, so với `99.6% / 98.9%` trong dải lái xe `±35°`). Ở góc cực lớn, tài xế quay hẳn sang bên sẽ rơi vào `TRACKING_LOST / UNKNOWN` (đã hiển thị cảnh báo mất dấu rõ ràng, không coi là `NORMAL`).
+3. **Thiếu GT sự kiện hướng đầu trên video thật & cấu hình thử nghiệm `P2`:** `Event Precision / Recall / F1` trên video lái xe thật giữ nguyên trạng thái **`NOT_VERIFIED`** (do `BIWI` HTTP 403, `DD-Pose` & `DMD` yêu cầu đăng ký học thuật). Cấu hình `P2` (`30°/20°/2.0s`) là **experimental configuration** (mặc định tắt cảnh báo theo R05, người dùng chủ động bật qua opt-in).
+4. **Phạm vi giấy phép dataset:** Giấy phép wrapper (ví dụ Apache 2.0 của mirror Kaggle) **không** tự động thay thế điều khoản sử dụng phi thương mại/học thuật của bộ dữ liệu gốc (`AFLW2000-3D`, `NITYMED`, `FL3D`, `Eyeblink8`, `MRL`). Mọi dữ liệu thô được giữ cục bộ trong thư mục gitignored và không phân phối lại.
+5. **Webcam sống & loa vật lý:** Giữ **`NOT_VERIFIED`** theo kế hoạch hoãn kiểm thử thủ công đến sau giai đoạn giao diện PySide6 của Owner.
 
 ---
 

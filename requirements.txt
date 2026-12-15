@@ -36,6 +36,11 @@ pillow==13.0.0
 platformdirs==4.14.10
 prompt_toolkit==3.0.53
 psutil==7.2.2
+PySide6==6.12.1
+PySide6_Addons==6.12.1
+PySide6_Essentials==6.12.1
+PySide6_Pdf==6.12.1.140
+PySide6_WebEngine==6.12.1.140
 pure_eval==0.2.4
 pycparser==3.12
 Pygments==2.21.0
@@ -46,6 +51,7 @@ scikit-image==0.26.0
 scikit-learn==1.10.0
 scipy==1.18.1
 seaborn==0.13.2
+shiboken6==6.12.1
 sounddevice==0.5.6
 stack-data==0.6.3
 threadpoolctl==3.8.0

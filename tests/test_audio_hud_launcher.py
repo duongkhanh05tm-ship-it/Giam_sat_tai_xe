@@ -495,23 +495,29 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             self.assertIn(b"\r\n", raw, f"{name} must use CRLF line endings")
             self.assertNotIn(b"D:\\Giam_Sat_Tai_Xe", raw, f"{name} must not hardcode absolute drive path")
 
-    def test_02_run_bat_simplified_unified_menu_and_exit_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as other_cwd:
-            res = self._run_cmd(PROJECT_ROOT / "run.bat", "0\r\n", cwd=Path(other_cwd))
-            self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
-            self.assertIn("GIÁM SÁT TÀI XẾ", res.stdout)
-            self.assertIn("[1] Giám sát trực tiếp bằng camera", res.stdout)
-            self.assertIn("[2] Phân tích video có sẵn", res.stdout)
-            self.assertIn("[3] Nghe thử âm thanh cảnh báo", res.stdout)
-            self.assertIn("[0] Thoát", res.stdout)
-            # Ensure separate technical EAR/SVM mode choices were removed from user menu
-            self.assertNotIn("[4]", res.stdout)
-            self.assertNotIn("[5]", res.stdout)
-
-        # Verify exact unified CLI commands wired inside run.bat
+    def test_02_run_bat_direct_pyside6_desktop_launch_no_cli_menu(self) -> None:
         bat_text = (PROJECT_ROOT / "run.bat").read_text(encoding="utf-8")
-        self.assertIn("main.py --source 0 --mode ear --calibrate --compare --debug-roi", bat_text)
-        self.assertIn("main.py --source-prompt --mode ear --compare --debug-roi", bat_text)
+        self.assertIn("-m src.ui.app", bat_text)
+        # Ensure legacy CLI text menu choices were removed in favor of direct PySide6 launch
+        self.assertNotIn("Chọn chức năng", bat_text)
+        self.assertNotIn("choice /C", bat_text)
+
+        env = os.environ.copy()
+        env["DMS_NO_PAUSE"] = "1"
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        with tempfile.TemporaryDirectory() as other_cwd:
+            res = subprocess.run(
+                ["cmd.exe", "/c", str(PROJECT_ROOT / "run.bat"), "--auto-close-ms", "150"],
+                text=True,
+                capture_output=True,
+                cwd=other_cwd,
+                env=env,
+                encoding="utf-8",
+                errors="replace",
+                timeout=25,
+            )
+            self.assertEqual(res.returncode, 0, msg=res.stdout + "\nSTDERR:\n" + res.stderr)
+            self.assertIn("PySide6 Desktop Dashboard", res.stdout)
 
     def test_03_setup_bat_preserves_existing_venv_and_runs_pip_check(self) -> None:
         with tempfile.TemporaryDirectory() as other_cwd:
@@ -519,6 +525,7 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
             self.assertIn("Giữ nguyên .venv hiện tại", res.stdout)
             self.assertIn("No broken requirements found", res.stdout)
+            self.assertIn("[OK] PySide6:", res.stdout)
 
     def test_04_run_bat_handles_spaces_in_project_path_and_missing_venv(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -534,18 +541,26 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
     def test_05_run_bat_unified_model_check_reports_missing_svm_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sandbox = Path(tmp) / "DMS Sandbox Space"
-            (sandbox / ".venv" / "Scripts").mkdir(parents=True)
             (sandbox / "models").mkdir(parents=True)
-            shutil.copy2(PROJECT_ROOT / "run.bat", sandbox / "run.bat")
-            (sandbox / ".venv" / "Scripts" / "python.exe").write_bytes(b"")
-            (sandbox / "main.py").write_text("print('stub')\n", encoding="utf-8")
-            (sandbox / "models" / "face_landmarker.task").write_bytes(b"dummy")
+            (sandbox / "src" / "ui").mkdir(parents=True)
+            venv_junction = sandbox / ".venv"
+            subprocess.run(
+                ["cmd.exe", "/c", "mklink", "/J", str(venv_junction), str(PROJECT_ROOT / ".venv")],
+                check=True,
+                capture_output=True,
+            )
+            try:
+                shutil.copy2(PROJECT_ROOT / "run.bat", sandbox / "run.bat")
+                (sandbox / "src" / "ui" / "app.py").write_text("print('stub')\n", encoding="utf-8")
+                (sandbox / "models" / "face_landmarker.task").write_bytes(b"dummy")
 
-            # Option 1 (unified camera monitor) -> fails cleanly reporting missing SVM model, then 0 to exit
-            res = self._run_cmd(sandbox / "run.bat", "10\r\n", cwd=Path(tmp))
-            self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
-            self.assertIn("Thiếu model SVM", res.stdout)
-            self.assertIn("CLI", res.stdout)
+                res = self._run_cmd(sandbox / "run.bat", "", cwd=Path(tmp))
+                self.assertEqual(res.returncode, 1, msg=res.stdout + res.stderr)
+                self.assertIn("Thiếu model SVM", res.stdout)
+                self.assertIn("CLI", res.stdout)
+            finally:
+                if venv_junction.exists():
+                    os.rmdir(venv_junction)
 
     def test_07_unified_cli_command_runs_single_pipeline_with_compare_and_debug_roi(self) -> None:
         import cv2
@@ -579,13 +594,12 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
             )
             self.assertEqual(rc, 0)
 
-    def test_08_run_bat_executes_options_1_2_3_0_and_runtime_error_real_cmd(self) -> None:
-        """RED->GREEN regression: actually runs run.bat branches 1, 2, 3, 0 & error pause in cmd.exe."""
-        import json
-
+    def test_08_run_bat_executes_desktop_app_and_runtime_error_real_cmd(self) -> None:
+        """RED->GREEN regression: actually runs run.bat direct PySide6 branch & error pause in cmd.exe."""
         with tempfile.TemporaryDirectory() as tmp:
-            sandbox = Path(tmp) / "DMS Real Branch Test"
+            sandbox = Path(tmp) / "DMS Real Branch Test (Nhóm 13)"
             (sandbox / "models").mkdir(parents=True)
+            (sandbox / "src" / "ui").mkdir(parents=True)
             venv_junction = sandbox / ".venv"
             subprocess.run(
                 ["cmd.exe", "/c", "mklink", "/J", str(venv_junction), str(PROJECT_ROOT / ".venv")],
@@ -597,44 +611,34 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
                 (sandbox / "models" / "face_landmarker.task").write_bytes(b"stub")
                 (sandbox / "models" / "eye_state_svm.joblib").write_bytes(b"stub")
                 (sandbox / "models" / "eye_state_svm.metadata.json").write_text("{}", encoding="utf-8")
-                (sandbox / "main.py").write_text(
+                (sandbox / "src" / "__init__.py").write_text("", encoding="utf-8")
+                (sandbox / "src" / "ui" / "__init__.py").write_text("", encoding="utf-8")
+                (sandbox / "src" / "ui" / "app.py").write_text(
                     "import json, os, sys\n"
-                    "print('STUB_MAIN_ARGV=' + json.dumps(sys.argv[1:]))\n"
+                    "print('STUB_UI_APP_ARGV=' + json.dumps(sys.argv[1:]))\n"
                     "if os.environ.get('STUB_FAIL') == '1':\n"
-                    "    print('Simulated runtime traceback', file=sys.stderr)\n"
+                    "    print('Simulated UI runtime traceback', file=sys.stderr)\n"
                     "    raise SystemExit(2)\n",
                     encoding="utf-8",
                 )
 
-                # 1) Option 1 (camera), Option 2 (video), Option 3->1/2/3 (audio L1/L2/L3), Option 0 (exit)
-                res = self._run_cmd(sandbox / "run.bat", "123132330\r\n", cwd=sandbox)
+                # 1) Normal desktop launch returns exit 0 with zero cmd.exe stderr
+                res = self._run_cmd(sandbox / "run.bat", "", cwd=sandbox)
                 self.assertEqual(res.returncode, 0, msg=res.stdout + "\nSTDERR:\n" + res.stderr)
                 self.assertEqual(
                     res.stderr.strip(),
                     "",
-                    msg=f"Unexpected cmd.exe stderr (e.g. unescaped pipe/metacharacter):\n{res.stderr}",
+                    msg=f"Unexpected cmd.exe stderr:\n{res.stderr}",
                 )
-                self.assertIn(
-                    'STUB_MAIN_ARGV=["--source", "0", "--mode", "ear", "--calibrate", "--compare", "--debug-roi"]',
-                    res.stdout,
-                )
-                self.assertIn(
-                    'STUB_MAIN_ARGV=["--source-prompt", "--mode", "ear", "--compare", "--debug-roi"]',
-                    res.stdout,
-                )
-                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "1"]', res.stdout)
-                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "2"]', res.stdout)
-                self.assertIn('STUB_MAIN_ARGV=["--test-audio", "3"]', res.stdout)
-                # Verify normal completion returns cleanly to menu multiple times
-                self.assertGreaterEqual(res.stdout.count("Chọn chức năng [0-3]:"), 6)
+                self.assertIn("STUB_UI_APP_ARGV=[]", res.stdout)
 
-                # 2) Runtime error handling WITHOUT DMS_NO_PAUSE: must display error, pause, and return to menu
+                # 2) Runtime error handling WITHOUT DMS_NO_PAUSE: must display error, pause, and propagate exit code
                 env_err = os.environ.copy()
                 env_err.pop("DMS_NO_PAUSE", None)
                 env_err["STUB_FAIL"] = "1"
                 res_err = subprocess.run(
                     ["cmd.exe", "/c", str(sandbox / "run.bat")],
-                    input="1\r\n\r\n0\r\n",
+                    input="\r\n",
                     text=True,
                     capture_output=True,
                     cwd=str(sandbox),
@@ -643,13 +647,11 @@ class TestWindowsLaunchersRealCmd(unittest.TestCase):
                     errors="replace",
                     timeout=20,
                 )
-                self.assertEqual(res_err.returncode, 0, msg=res_err.stdout + res_err.stderr)
-                self.assertIn("Simulated runtime traceback", res_err.stderr)
+                self.assertEqual(res_err.returncode, 2, msg=res_err.stdout + res_err.stderr)
+                self.assertIn("Simulated UI runtime traceback", res_err.stderr)
                 self.assertIn("mã lỗi 2", res_err.stdout)
                 self.assertIn("Press any key to continue", res_err.stdout)
-                self.assertGreaterEqual(res_err.stdout.count("Chọn chức năng [0-3]:"), 2)
             finally:
-                # Remove junction cleanly without deleting target .venv contents
                 if venv_junction.exists():
                     os.rmdir(venv_junction)
 

@@ -2,16 +2,14 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-POSE-01`, nhánh `dms-pose-01`, checkpoint `DMS_POSE_01_READY_FOR_REVIEW`):**
-> - **Pipeline Nhận diện Mắt Đóng băng Chính thức (`DMS-EVAL-01`, `424d45a`):** **`Hybrid H3a + C1`** (`configs/eye_recognition_freeze.json`, `Eye ROI R0` + shared HOG + Frozen SVM SHA-256 `db0c26d84066fb59...` + `C1` + `H3a` + Temporal `1.2/2.0/4.0s`) — giữ nguyên 100% checksum và hành vi.
->   - `Eyeblink8 Locked Test`: `Macro F1 (Pen) = 0.8448`, `OPEN FPR = 2.08%`, `Blink F1 = 0.9231`, `FA = 3 (0.18/phút)`.
->   - `NITYMED+FL3D Held-out Test`: `Macro F1 (Pen) = 0.9431`, `Prolonged Rec = 64/70 (91.4%)`, `Confirmed OPEN FA = 5 (0.28/phút)`.
->   - `MRL Locked IR Test` (`DMS-ML-02`, tách riêng): `Acc = 85.03%`, `Macro F1 = 0.8500`, `ROC-AUC = 0.9334`.
-> - **Ước lượng Hướng đầu & Phát hiện Mất tập trung (`DMS-POSE-01` — `src/head_pose.py`, `configs/head_pose_freeze.json`, `docs/evaluation/HEAD_POSE_EVALUATION.md`):**
->   - Tái sử dụng ma trận biến đổi 3D của MediaPipe (`Method A`, 1 lần suy luận/frame, chi phí `~0.12–0.17 ms`), chuẩn hóa quy ước dấu hướng tài xế (`+Yaw=Phải`, `+Pitch=Ngẩng`, `+Roll=Nghiêng phải`), hỗ trợ nhất quán ảnh gương/không gương.
->   - Đánh giá trên `AFLW2000-3D` (`1,969` ảnh thật `±99°`): đạt **`Mean MAE = 3.08° (Dev) / 3.26° (Held-out Test)`** trong dải lái xe `±35°` (`Cov 99.6% / 98.9%`), vượt trội `3.2×` so với `solvePnP`.
->   - Hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), máy trạng thái thời gian (`FORWARD / HEAD_LEFT / HEAD_RIGHT / HEAD_DOWN / HEAD_UP / HEAD_TILT / CALIBRATING / UNKNOWN`), cấu hình đóng băng `P2` (`Yaw 30°`, `PitchDown 20°`, `PitchUp 24°`, `Roll 25°`, `2.0s`, `roll_triggers_distraction=False`, mặc định tắt cảnh báo theo R05, bật qua `--head-pose`), phân xử cảnh báo thống nhất `AlertArbitrator` (`Eye L3 > L2 > L1 > Head`) trên 1 worker âm thanh duy nhất.
->   - Hiệu năng kèm HUD tiếng Việt + 2 ROI + Thẻ hướng đầu + 1080p letterbox: **`49.88 FPS`** (480p, `med 19.27ms`) / **`37.73 FPS`** (720p, `med 25.54ms`, `p95 31.63ms`). `run.bat` và `setup.bat` giữ nguyên.
+> **Trạng thái hiện tại (`DMS-UI-01`, nhánh `dms-ui-01`, checkpoint `DMS_UI_01_READY_FOR_REVIEW`):**
+> - **Ứng dụng Desktop Giám sát Tài xế PySide6 (`src/monitoring_engine.py`, `src/ui/*`, `run.bat`):**
+>   - Giao diện desktop dark-mode hiện đại tiếng Việt (`PySide6 6.12.1`, không cần cài thêm framework web) với **5 màn hình**: *(1) Giám sát trực tiếp* (mặc định **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2`, chuyển linh hoạt **Cơ bản ↔ Kỹ thuật** kèm 2 vùng ảnh mắt giải phẫu trên 1 pipeline duy nhất), *(2) Phân tích video cục bộ*, *(3) Lịch sử phiên* (đọc bất đồng bộ `logs/session_*.csv`), *(4) Thống kê & Biểu đồ* (Matplotlib nhúng, không tạo số liệu Accuracy/F1 giả trên phiên không nhãn), *(5) Cài đặt & Thông số khoa học đóng băng (chỉ đọc)*.
+>   - **Single Canonical Owner:** Trích xuất `MonitoringEngine` dùng chung cho cả PySide6 và CLI OpenCV (`src/pipeline.py`), xác minh khớp 100% theo từng khung hình (`180/180 frames`) với pipeline đóng băng; bộ đệm hiển thị giới hạn `LatestFrameSlot(max_size=1)` không bỏ khung suy luận; dừng worker hợp tác không dùng `QThread.terminate()`.
+>   - **Hiệu năng đo được (`QT_QPA_PLATFORM=offscreen`, `artifacts/evaluation/ui_runtime_benchmark.json`):** `41.05–45.89 FPS` (480p `1366×768`), `36.49–37.70 FPS` (720p `1366×768`), `33.99 FPS` (720p `1920×1080` Kỹ thuật, `e2e med 32.62ms`, `render med 7.42ms`, `ui_lag p95 6.24ms`, `dropped=0`), kiểm tra 5 chu kỳ Bắt đầu/Dừng: `delta RSS = +0.11 MB`, `0` OS thread leak (`39 -> 39`). Lưu ý: webcam trực tiếp, loa vật lý và GPU compositing Windows giữ trạng thái `NOT_VERIFIED` đến khi Owner nghiệm thu trực tiếp.
+> - **Pipeline Nhận diện Mắt & Hướng đầu Đóng băng (bảo toàn 13/13 SHA-256 checksums, `0` thay đổi thuật toán):**
+>   - `Hybrid H3a + C1` (`DMS-EVAL-01`, `424d45a`): `Eyeblink8 Locked Test` (`Macro F1 Pen = 0.8448`, `OPEN FPR = 2.08%`, `Blink F1 = 0.9231`, `FA = 3`), `NITYMED+FL3D Held-out Test` (`Macro F1 Pen = 0.9431`, `Prolonged Rec = 64/70 = 91.4%`, `Confirmed OPEN FA = 5`), `MRL Locked IR Test` (`Acc = 85.03%`, `Macro F1 = 0.8500`, `ROC-AUC = 0.9334`).
+>   - `Head Pose Method A + P2 + AlertArbitrator` (`DMS-POSE-01`, `96a5f98`): `AFLW2000-3D` `Mean MAE = 3.08° (Dev) / 3.26° (Test)` trong `±35°` (cảnh báo hướng đầu mặc định tắt theo R05, bật opt-in trong giao diện hoặc `--head-pose`).
 
 ---
 
@@ -26,18 +24,19 @@ Nhấp đúp **`setup.bat`** tại thư mục gốc dự án. Script sẽ:
 - Hỏi xác nhận `[Y/N]` trước khi cài đặt từ `requirements.txt` và chạy `pip check`.
 - Kiểm tra sự tồn tại của các tệp model cục bộ (`models/face_landmarker.task`, `models/eye_state_svm.joblib`, `models/eye_state_svm.metadata.json`) mà không tự tải dataset hay tự huấn luyện lại.
 
-### Bước 2: Mở menu giám sát
+### Bước 2: Mở ứng dụng Desktop PySide6
 
-Nhấp đúp **`run.bat`** tại thư mục gốc dự án để mở menu đơn giản hóa:
+Nhấp đúp **`run.bat`** tại thư mục gốc dự án (hoặc chạy `.\.venv\Scripts\python.exe -m src.ui.app`) để mở trực tiếp **Bảng điều khiển Giám sát Tài xế (PySide6 Desktop Dashboard)**:
 
-| Phím | Chức năng | Lệnh mặc định tương ứng |
-|---|---|---|
-| `[1]` | **Giám sát trực tiếp bằng camera** | `main.py --source 0 --mode ear --calibrate --compare --debug-roi` (chạy đồng thời EAR + SVM trên 1 camera & 1 cửa sổ, hiển thị sẵn 2 vùng ảnh mắt trái/phải; EAR điều khiển cảnh báo) |
-| `[2]` | **Phân tích video có sẵn** | `main.py --source-prompt --mode ear --compare --debug-roi` (nhập đường dẫn video an toàn, chạy đồng thời EAR + SVM kèm 2 vùng ảnh mắt) |
-| `[3]` | **Nghe thử âm thanh cảnh báo** (`Cấp 1 / Cấp 2 / Cấp 3`) | `main.py --test-audio 1|2|3` (không cần webcam hay model) |
-| `[0]` | **Thoát** | Thoát sạch |
+| Màn hình | Chức năng chính |
+|---|---|
+| **1. Giám sát trực tiếp** | Mặc định chạy **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2` (1 camera, 1 pipeline); chọn camera, **Bắt đầu/Dừng**, **Hiệu chuẩn lại (`C`)**, bật/tắt **Âm thanh**, **Overlay**, **Hướng đầu (R05, mặc định tắt)**, **Chế độ kỹ thuật** (hiện 2 vùng ảnh mắt giải phẫu, EAR/SVM margin/Hybrid/Y-P-R), **Toàn màn hình (`F11`/`Esc`)**. |
+| **2. Phân tích video** | Chọn tệp video cục bộ (hỗ trợ khoảng trắng & Unicode), tiến trình theo timestamp gốc của video (không bỏ khung suy luận), Tạm dừng/Tiếp tục/Dừng, tùy chọn phát theo tốc độ thực + âm thanh (mặc định tắt). |
+| **3. Lịch sử phiên** | Đọc bất đồng bộ nhật ký `logs/session_*.csv`, bảng tóm tắt, khung chi tiết phiên, mở thư mục `logs/`, xuất báo cáo tóm tắt `.txt`. |
+| **4. Thống kê** | Biểu đồ Matplotlib tối (phân bố mẫu cảnh báo L1/L2/L3/Hướng đầu, chuỗi thời gian EAR, chuỗi thời gian Yaw/Pitch); có lưu ý khoa học không tính Accuracy/F1 trên phiên không có nhãn. |
+| **5. Cài đặt** | Tùy chỉnh an toàn lưu tại `configs/ui_preferences.json` (camera mặc định, âm lượng giới hạn `<= 0.45`, R05 opt-in), nghe thử âm thanh chuẩn (Cấp 1/2/3 & Hướng đầu), xem thông số thuật toán đóng băng (chỉ đọc) & cam kết quyền riêng tư cục bộ 100%. |
 
-> **Lưu ý cho thực nghiệm:** Các chế độ tách riêng (`--mode ear`, `--mode svm`, bật/tắt `--compare`, `--debug-roi`) vẫn được giữ đầy đủ qua CLI bên dưới.
+> **Lưu ý cho nhà phát triển:** Toàn bộ CLI thực nghiệm (`main.py --mode ear|svm|hybrid ...`, `--test-audio`, `--headless`) vẫn được giữ nguyên vẹn và chia sẻ cùng động cơ suy luận `src/monitoring_engine.py`.
 
 ---
 
@@ -142,7 +141,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.evaluation.run_head_pose_dev_evaluation --out artifacts/evaluation/head_pose_evaluation.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (119 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (128 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -152,8 +151,10 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 
 ## Kiến trúc & Thành phần chính
 
-- `setup.bat` & `run.bat`: Bộ khởi chạy Windows tối giản (kiểm tra môi trường, kiểm tra model theo từng chế độ, menu tiếng Việt, bảo vệ đường dẫn có dấu cách/ký tự đặc biệt).
-- `main.py`: Điểm vào CLI hỗ trợ webcam, video (`--source` / `--source-prompt`) và nghe thử âm thanh (`--test-audio`).
+- `setup.bat` & `run.bat`: Bộ khởi chạy Windows tối giản (kiểm tra `.venv`, `PySide6`, `pip check`, model cục bộ; `run.bat` mở trực tiếp ứng dụng desktop PySide6 `python -m src.ui.app`, bảo vệ đường dẫn dấu cách/Unicode).
+- `src/monitoring_engine.py`: Động cơ suy luận chuẩn duy nhất (`MonitoringEngine`) dùng chung cho cả PySide6 Desktop và OpenCV CLI (`src/pipeline.py`), bảo toàn tuyệt đối 13 thành phần đóng băng.
+- `src/ui/*`: Ứng dụng desktop PySide6 5 màn hình (`app.py`, `main_window.py`, `views_monitoring.py`, `views_analytics.py`, `views_settings.py`, `worker.py` với `LatestFrameSlot(max_size=1)`, `widgets.py`, `theme.py`, `icons.py`, `preferences.py`).
+- `main.py`: Điểm vào CLI thực nghiệm hỗ trợ webcam, video (`--source` / `--source-prompt`) và nghe thử âm thanh (`--test-audio`).
 - `configs/baseline_config.json` & `src/config.py`: Cấu hình tập trung (EAR, temporal thresholds, âm thanh 3 cấp, ROI/SVM) có kiểm định đầu vào chặt chẽ.
 - `src/alert_system.py`: Bộ phát âm thanh cảnh báo 1 worker duy nhất, tổng hợp sóng `float32` có fade-in/out không clipping, cache 3 mẫu giới hạn, ưu tiên ngắt khi tăng cấp và phục hồi.
 - `src/localization.py` & `src/unicode_text.py`: Bảng Việt hóa chuẩn cho lớp hiển thị và trình vẽ chữ Unicode tiếng Việt bằng Pillow + cache mặt nạ alpha LRU giới hạn (không cần cài thêm thư viện).
