@@ -14,6 +14,7 @@ Architecture guarantees (DMS-UI-01 Phase C & H):
 from __future__ import annotations
 
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import dataclass
 import json
@@ -69,7 +70,7 @@ class LatestFrameSlot:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._latest: DisplayFramePacket | None = None
+        self._latest: DisplayFramePacket | QImage | None = None
         self.frames_pushed: int = 0
         self.frames_popped: int = 0
         self.display_frames_dropped: int = 0
@@ -78,21 +79,22 @@ class LatestFrameSlot:
     def max_size(self) -> int:
         return 1
 
-    def push(self, packet: DisplayFramePacket) -> bool:
-        """Store latest packet; return True if slot was empty (caller should emit signal)."""
+    def push(self, packet: DisplayFramePacket | QImage) -> bool:
+        """Preview images share the slot but are never counted as inference packets."""
         with self._lock:
             was_empty = self._latest is None
-            if not was_empty:
+            if not was_empty and not isinstance(self._latest, QImage):
                 self.display_frames_dropped += 1
             self._latest = packet
-            self.frames_pushed += 1
+            if not isinstance(packet, QImage):
+                self.frames_pushed += 1
             return was_empty
 
-    def pop(self) -> DisplayFramePacket | None:
+    def pop(self) -> DisplayFramePacket | QImage | None:
         with self._lock:
             pkt = self._latest
             self._latest = None
-            if pkt is not None:
+            if pkt is not None and not isinstance(pkt, QImage):
                 self.frames_popped += 1
             return pkt
 
@@ -147,6 +149,7 @@ class MonitoringWorker(QObject):
         enable_log: bool = True,
         show_overlay: bool = True,
         technical_mode: bool = False,
+        camera_preview: bool = False,
         pace_realtime: bool = False,
         max_frames: int | None = None,
         frame_slot: LatestFrameSlot | None = None,
@@ -161,6 +164,7 @@ class MonitoringWorker(QObject):
         self._enable_log = bool(enable_log)
         self._max_frames = max_frames
         self._pace_realtime = bool(pace_realtime)
+        self._camera_preview = camera_preview and isinstance(source, int)
 
         self.frame_slot = frame_slot if frame_slot is not None else LatestFrameSlot()
 
@@ -222,6 +226,31 @@ class MonitoringWorker(QObject):
             self._head_warning_enabled = bool(enabled)
             self._head_warning_dirty = True
 
+    def _open_source(self) -> VideoSource:
+        return VideoSource(source=self._source, width=self._config.camera_width,
+                           height=self._config.camera_height)
+
+    def _create_engine(self) -> MonitoringEngine:
+        return MonitoringEngine(config=self._config, mode=self._mode,
+                                compare_mode=self._compare_mode, run_calibration=self._run_calibration)
+
+    def _preview_once(self, video: VideoSource) -> None:
+        # DirectShow may return intermittent empty reads during warmup.
+        # Retry on the same capture, only before calibration starts.
+        deadline = time.monotonic() + 1.2
+        packet = video.read()
+        while packet is None and time.monotonic() < deadline:
+            if self._stop_event.wait(.04):
+                return
+            packet = video.read()
+        if self._stop_event.is_set():
+            return
+        if packet is None:
+            raise RuntimeError("Không đọc được hình từ camera.")
+        pixels = cv2.flip(packet.frame, 1) if self._config.mirror_webcam else packet.frame
+        if self.frame_slot.push(bgr_to_owned_qimage(pixels)):
+            self.frame_available.emit()
+
     def run(self) -> None:
         video: VideoSource | None = None
         engine: MonitoringEngine | None = None
@@ -240,18 +269,35 @@ class MonitoringWorker(QObject):
         try:
             if self._stop_event.is_set():
                 return
-            self.status_changed.emit("INITIALIZING", "Đang nạp mô hình")
-            engine = MonitoringEngine(
-                config=self._config,
-                mode=self._mode,
-                compare_mode=self._compare_mode,
-                run_calibration=self._run_calibration,
-            )
-            # Model creation is a blocking library call. Honour a Stop received
-            # during it before opening a device or creating a session on disk.
+            if self._camera_preview:
+                self.status_changed.emit("OPENING", "Đang mở camera")
+                video = self._open_source()
+                if self._stop_event.is_set():
+                    return
+                self._preview_once(video)
+                if self._stop_event.is_set():
+                    return
+                self.status_changed.emit("INITIALIZING", "Đang nạp mô hình")
+                # Only construction runs on the helper. Capture, inference and
+                # disposal stay on this worker. Never reopen the camera.
+                with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ModelInit") as loader:
+                    pending = loader.submit(self._create_engine)
+                    try:
+                        while not pending.done() and not self._stop_event.is_set():
+                            self._preview_once(video)
+                        if self._stop_event.is_set():
+                            video.release()
+                            video = None
+                    finally:
+                        # Also take ownership on preview failure so cleanup closes the engine.
+                        engine = pending.result()
+            else:
+                self.status_changed.emit("INITIALIZING", "Đang nạp mô hình")
+                engine = self._create_engine()
             if self._stop_event.is_set():
                 return
-            self.status_changed.emit("OPENING", "Đang mở nguồn")
+            if video is None:
+                self.status_changed.emit("OPENING", "Đang mở nguồn")
             alerter = AlertSystem(
                 cooldown_sec=self._config.alert_cooldown_sec,
                 enable_audio=self._audio_enabled,
@@ -265,11 +311,8 @@ class MonitoringWorker(QObject):
 
             if self._stop_event.is_set():
                 return
-            video = VideoSource(
-                source=self._source,
-                width=self._config.camera_width,
-                height=self._config.camera_height,
-            )
+            if video is None:
+                video = self._open_source()
             if self._stop_event.is_set():
                 return
             is_live = video.is_live
@@ -291,6 +334,8 @@ class MonitoringWorker(QObject):
                     extra_meta=engine.build_session_extra_meta(),
                 )
 
+            if self._camera_preview:
+                video.finish_camera_preview()
             self.status_changed.emit(
                 "CALIBRATING" if self._run_calibration else "MONITORING",
                 "Đang hiệu chuẩn (nhìn thẳng, mở mắt tự nhiên)…" if self._run_calibration else "Đang giám sát",

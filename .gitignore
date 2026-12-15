@@ -25,6 +25,8 @@ data/raw/
 data/processed/
 data/local_rgb/
 data/external_rgb/
+data/demo_videos/*
+!data/demo_videos/README.md
 data/external_ir/
 data/manifests/*.csv
 *.zip

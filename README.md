@@ -2,6 +2,10 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
+**DMS-DEMO-01** · [Hướng dẫn trình diễn và số đo startup](docs/evaluation/DMS_DEMO_01.md) · [6 video Dev trong `data/demo_videos/`](data/demo_videos/README.md)
+
+Dùng `run.bat` để khởi chạy với cấu hình webcam Windows đã đo. Camera 0 cho hình xem trước sau 0,70 và 1,14 giây trong hai lượt Qt offscreen. Khi còn dòng **Chưa giám sát**, mô hình đang nạp. Chờ hiệu chuẩn xong trước khi minh họa cảnh báo.
+
 **DMS-UI-02** · Nhánh `dms-ui-02` · [Biên bản kiểm chứng](docs/evaluation/DMS_UI_02.md) · [Ảnh trước/sau và đủ năm màn hình](artifacts/ui_screenshots/ui_02/README.md)
 
 **DMS_UI_02_READY_FOR_REVIEW** · 175/175 test, 13/13 SHA-256 khớp, `pip check` không có xung đột. Benchmark Windows cuối **PARTIAL** với 11/24 lượt. Vòng đầu 720p đạt 22,68–29,60 FPS, dưới mục tiêu 30 FPS.
@@ -187,7 +191,7 @@ Bằng chứng cũ về 36 video và lượt chạy bền thuộc [DMS-HANDOVER-
 - `src/head_pose.py` & `configs/head_pose_freeze.json`: Ước lượng hướng đầu Method A (`transform_matrix`), hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), phát hiện mất tập trung theo thời gian (`HeadDistractionAnalyzer`), và phân xử ưu tiên cảnh báo thống nhất (`AlertArbitrator`).
 - `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `run_calibration_dev_experiments.py`, `run_locked_rgb_evaluation.py`, `run_runtime_verification.py`, `run_head_pose_dev_evaluation.py`, `generate_eval_charts.py`, `rgb_eval.py` & `rgb_annotator.py`.
 - `configs/eye_recognition_freeze.json`, `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md` & `docs/evaluation/HEAD_POSE_EVALUATION.md`: Bản đặc tả đóng băng và báo cáo đánh giá độc lập cuối cùng kèm 5 biểu đồ (`artifacts/evaluation/charts/`).
-- `tests/` gồm 128 test nền, 24 test tiếp quản trong `test_handover_qa.py` và 23 test desktop trong `test_dms_ui_02.py` (175 test).
+- `tests/` gồm 128 test nền, 24 test tiếp quản trong `test_handover_qa.py`, 23 test desktop trong `test_dms_ui_02.py` và 5 test startup trong `test_demo_startup.py` (180 test).
 
 ---
 

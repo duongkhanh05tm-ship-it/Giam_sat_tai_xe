@@ -1,5 +1,7 @@
 @echo off
 setlocal
+rem Avoid slow MSMF hardware transform discovery on webcam startup, local to this launcher.
+if not defined OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS set "OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS=0"
 chcp 65001 >nul
 cd /d "%~dp0"
 

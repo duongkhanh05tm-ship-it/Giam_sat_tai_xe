@@ -87,10 +87,14 @@ class VideoSource:
             raise RuntimeError(f"Could not open video source: {source}")
 
         if self.is_live:
-            if width:
-                self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(width))
-            if height:
-                self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(height))
+            # Reapplying an already negotiated size can restart a webcam stream.
+            same_size = (self._cap.get(cv2.CAP_PROP_FRAME_WIDTH) == width
+                         and self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT) == height)
+            if not same_size:
+                if width:
+                    self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(width))
+                if height:
+                    self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(height))
             self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
         raw_fps = float(self._cap.get(cv2.CAP_PROP_FPS) or 0.0)
@@ -102,6 +106,14 @@ class VideoSource:
         self._start_monotonic = self._clock()
         self._frame_index = 0
         self._last_ts_ms: int = -1
+
+    def finish_camera_preview(self) -> None:
+        """Start the live monitoring clock after preview, before the first inference."""
+        if not self.is_live:
+            raise ValueError("A recorded video has no camera preview")
+        self._start_monotonic = self._clock()
+        self._frame_index = 0
+        self._last_ts_ms = -1
 
     @property
     def frame_count(self) -> int:

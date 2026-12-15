@@ -1,0 +1,139 @@
+{
+  "inventory": {
+    "eyeblink8": 8,
+    "nitymed": 126,
+    "simuletic_dms": 6,
+    "talking_face": 1
+  },
+  "public_video_count": 141,
+  "registered_real_dev_videos": 30,
+  "reference": "artifacts/evaluation/handover_dev.json (historical, head alerts enabled)",
+  "copies": [
+    {
+      "id": "eb8_s2_vid4",
+      "split": "dev",
+      "file": "01_mat_mo_chop_mat_binh_thuong_EB8_04.avi",
+      "source": "data/external_rgb/eyeblink8/eyeblink8/4/26122013_230654_cam.avi",
+      "bytes": 20943360,
+      "sha256": "41b8930aa6e5d4b14f7dc850876012df11a206efbfffa9cd434d44424c595a06",
+      "license": "GPL-3.0",
+      "previous_run": {
+        "last_sec": 181.769,
+        "blinks": 27,
+        "eye_episodes": 0,
+        "head_episodes": 0,
+        "calibrated": true,
+        "frames_per_eye_level": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "nit_s17_3115",
+      "split": "dev",
+      "file": "02_nham_mat_keo_dai_cui_dau_P1043115.mp4",
+      "source": "data/external_rgb/nitymed/DSM_Dataset-HDTV720/Microsleep/Female/HDTV720/P1043115_720.mp4",
+      "bytes": 9658875,
+      "sha256": "c6d28eb23e22b2a24fb72b9e821ea3eb1f0a095689b045c6d90ea9567e4ba6ef",
+      "license": "CC BY-ND 4.0",
+      "previous_run": {
+        "last_sec": 122.16,
+        "blinks": 68,
+        "eye_episodes": 2,
+        "head_episodes": 1,
+        "calibrated": true,
+        "frames_per_eye_level": [
+          21,
+          28,
+          0
+        ]
+      }
+    },
+    {
+      "id": "nit_s09_2793",
+      "split": "dev",
+      "file": "03_canh_bao_tang_cap_P1042793.mp4",
+      "source": "data/external_rgb/nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042793_720.mp4",
+      "bytes": 11147425,
+      "sha256": "14e6705665da7ecb0368741ecdec1128151a661d5a527f5ca02e8a0f2c50a1db",
+      "license": "CC BY-ND 4.0",
+      "previous_run": {
+        "last_sec": 125.76,
+        "blinks": 27,
+        "eye_episodes": 15,
+        "head_episodes": 0,
+        "calibrated": false,
+        "frames_per_eye_level": [
+          197,
+          68,
+          4
+        ]
+      }
+    },
+    {
+      "id": "nit_s17_3120",
+      "split": "dev",
+      "file": "04_ngap_ban_dem_P1043120.mp4",
+      "source": "data/external_rgb/nitymed/DSM_Dataset-HDTV720/Yawning/Female/HDTV720/P1043120_720.mp4",
+      "bytes": 2055332,
+      "sha256": "2c175b9d0d792a6167aae7227ed942616d87480f8e4c7dc9bf2912317339eecf",
+      "license": "CC BY-ND 4.0",
+      "previous_run": {
+        "last_sec": 16.68,
+        "blinks": 13,
+        "eye_episodes": 0,
+        "head_episodes": 0,
+        "calibrated": true,
+        "frames_per_eye_level": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "nit_s13_3080",
+      "split": "dev",
+      "file": "05_deo_kinh_khi_ngap_P1043080.mp4",
+      "source": "data/external_rgb/nitymed/DSM_Dataset-HDTV720/Yawning/Male/HDTV720/P1043080_720.mp4",
+      "bytes": 3951691,
+      "sha256": "1241524a9ee9b92d66059baf1316c6f3aa6356e0af76b053ded718a16a7490c3",
+      "license": "CC BY-ND 4.0",
+      "previous_run": {
+        "last_sec": 21.96,
+        "blinks": 6,
+        "eye_episodes": 0,
+        "head_episodes": 0,
+        "calibrated": true,
+        "frames_per_eye_level": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "nit_s07_2777",
+      "split": "dev",
+      "file": "06_quay_dau_anh_sang_yeu_P1042777.mp4",
+      "source": "data/external_rgb/nitymed/DSM_Dataset-HDTV720/Yawning/Female/HDTV720/P1042777_720.mp4",
+      "bytes": 15510947,
+      "sha256": "fa9eef1220aab695f9a487f6ccf8a03661a4e1441bb2fbd36e2f3af54afb2eae",
+      "license": "CC BY-ND 4.0",
+      "previous_run": {
+        "last_sec": 124.68,
+        "blinks": 49,
+        "eye_episodes": 11,
+        "head_episodes": 1,
+        "calibrated": true,
+        "frames_per_eye_level": [
+          209,
+          61,
+          0
+        ]
+      }
+    }
+  ]
+}

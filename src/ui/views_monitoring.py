@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Callable
 
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QProgressBar,
     QVBoxLayout, QWidget,
@@ -130,10 +131,12 @@ class _MonitorView(QWidget):
         self._next_readout = 0
         self.canvas.set_overlay(overlay)
         self._frame_slot = LatestFrameSlot()
+        camera_preview = isinstance(source, int)
         worker = MonitoringWorker(
             source=source, config=config, mode="hybrid", compare_mode=True, run_calibration=True,
             enable_log=self._prefs.enable_logging, show_overlay=overlay, technical_mode=technical,
-            pace_realtime=pace, max_frames=max_frames, frame_slot=self._frame_slot, parent=self,
+            camera_preview=camera_preview, pace_realtime=pace, max_frames=max_frames,
+            frame_slot=self._frame_slot, parent=self,
         )
         worker.frame_available.connect(self._on_frame_available)
         worker.status_changed.connect(self._on_status_changed)
@@ -141,7 +144,10 @@ class _MonitorView(QWidget):
         worker.session_finished.connect(self._on_finished)
         worker.finished.connect(worker.deleteLater)
         self._worker = worker
-        self._announce("INITIALIZING", "Đang nạp mô hình")
+        if camera_preview:
+            self._announce("OPENING", "Đang mở camera")
+        else:
+            self._announce("INITIALIZING", "Đang nạp mô hình")
         worker.start()
 
     def _stop(self, wait_ms):
@@ -162,13 +168,20 @@ class _MonitorView(QWidget):
     def _on_status_changed(self, code, message):
         if (self.sender() is self._worker and code != "MONITORING" and not self._paused
                 and self._status[0] not in ("ERROR", "STOPPING")):
-            self._announce(code, {"OPENING": "Đang mở nguồn", "CALIBRATING": "Đang hiệu chuẩn",
-                                  "STOPPING": "Đang dừng"}.get(code, message))
+            self._announce(code, {"CALIBRATING": "Đang hiệu chuẩn", "STOPPING": "Đang dừng"}.get(code, message))
 
     def _on_frame_available(self):
         if self.sender() is self._worker:
             pkt = self._frame_slot.pop()
-            if pkt is not None:
+            if isinstance(pkt, QImage):
+                if self._status[0] in ("OPENING", "INITIALIZING"):
+                    self.canvas.set_frame(pkt)
+                    self.canvas.set_banners(
+                        bottom_text="Đang nạp mô hình", top_text="Xem trước camera  ·  Chưa giám sát",
+                        bottom_bg=TOKENS.accent_soft, bottom_fg=TOKENS.accent_hover,
+                        border_color=TOKENS.accent,
+                    )
+            elif pkt is not None:
                 self.render_packet(pkt)
 
     def _on_error(self, message):
