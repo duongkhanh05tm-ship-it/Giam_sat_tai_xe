@@ -84,8 +84,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--enable-head-pose-exp",
+        "--head-pose",
+        dest="enable_head_pose_exp",
         action="store_true",
-        help="Enable experimental head-pose distraction warning (disabled by default)",
+        help="Enable experimental head-pose distraction warning (R05: disabled by default)",
     )
     parser.add_argument(
         "--no-log",

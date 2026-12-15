@@ -35,6 +35,23 @@ from src.config import BaselineConfig
 
 logger = logging.getLogger("giam_sat_tai_xe.alert")
 
+# Distinct calm audio key for head-orientation distraction (strictly lower priority than Eye L1/L2/L3)
+HEAD_DISTRACTION_AUDIO_KEY = 10
+
+
+def alert_priority_rank(level: int) -> int:
+    """Strict priority ranking: Eye L3 (4) > Eye L2 (3) > Eye L1 (2) > Head Distraction (1) > None (0)."""
+    lvl = int(level)
+    if lvl <= 0:
+        return 0
+    if lvl == HEAD_DISTRACTION_AUDIO_KEY:
+        return 1
+    if lvl == 1:
+        return 2
+    if lvl == 2:
+        return 3
+    return 4
+
 
 @dataclass(frozen=True)
 class AudioPatternSpec:
@@ -195,6 +212,20 @@ def build_pattern_specs_from_config(config: BaselineConfig | None = None) -> dic
             freq_high_hz=float(cfg.audio_l3_freq_high_hz),
             segment_ms=int(cfg.audio_l3_cycle_ms),
             segments=int(cfg.audio_l3_cycles),
+            gap_ms=0,
+            fade_ms=int(cfg.audio_fade_ms),
+        ),
+        HEAD_DISTRACTION_AUDIO_KEY: AudioPatternSpec(
+            level=HEAD_DISTRACTION_AUDIO_KEY,
+            name="HEAD_DISTRACTION_CHIME",
+            kind="alternating",
+            duration_sec=0.60,
+            repeat_interval_sec=3.0,
+            volume=min(float(cfg.audio_l1_volume), 0.24),
+            freq_low_hz=620.0,
+            freq_high_hz=780.0,
+            segment_ms=300,
+            segments=2,
             gap_ms=0,
             fade_ms=int(cfg.audio_fade_ms),
         ),
@@ -478,20 +509,36 @@ class AlertSystem:
             if self._closed:
                 return False
 
-            is_escalation = clamped_level > self._last_alert_level and self.current_level > 0
+            is_escalation = (
+                alert_priority_rank(clamped_level) > alert_priority_rank(self._last_alert_level)
+                and self.current_level > 0
+            )
+            source_switched_down = (
+                self.current_level > 0
+                and alert_priority_rank(clamped_level) < alert_priority_rank(self._last_alert_level)
+            )
             in_cooldown = (now - self._last_alert_time) < repeat_sec
             if in_cooldown and not is_escalation:
-                self.current_level = max(self.current_level, clamped_level)
+                if source_switched_down:
+                    # e.g. Eye alert recovered while Head distraction remains active: update active level
+                    self.current_level = clamped_level
+                    self._last_alert_level = clamped_level
+                else:
+                    self.current_level = (
+                        clamped_level
+                        if alert_priority_rank(clamped_level) >= alert_priority_rank(self.current_level)
+                        else self.current_level
+                    )
                 return False
 
             self._last_alert_time = now
             self._last_alert_level = clamped_level
             self.current_level = clamped_level
-            if is_escalation:
+            if is_escalation or source_switched_down:
                 self._generation += 1
 
             if self.enable_audio and self._worker_thread is not None:
-                self._pending_job = (clamped_level, self._generation, is_escalation)
+                self._pending_job = (clamped_level, self._generation, is_escalation or source_switched_down)
                 self._cond.notify_all()
             return True
 

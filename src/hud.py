@@ -26,12 +26,14 @@ import numpy as np
 
 from src.calibration import CalibrationProgressInfo
 from src.eye_roi import DualEyeROIResult
+from src.head_pose import HeadPoseSnapshot
 from src.localization import (
     ALERT_BANNER_DETAIL_VI,
     UI_LABELS_VI,
     localize_calibration_phase,
     localize_calibration_status,
     localize_eye_state,
+    localize_head_orientation,
     localize_head_state,
     localize_hybrid_reason,
     localize_mode,
@@ -312,6 +314,7 @@ def draw_hud(
     debug_roi: bool = False,
     dual_roi: DualEyeROIResult | None = None,
     svm_output: DualEyeSVMOutput | None = None,
+    head_pose_snapshot: HeadPoseSnapshot | None = None,
     renderer: UnicodeTextRenderer | None = None,
 ) -> None:
     """Render Vietnamese desktop-UX diagnostic monitoring HUD in place."""
@@ -502,8 +505,60 @@ def draw_hud(
         tr.draw_text(img, f"{UI_LABELS_VI['roi_quality']}: {ql}/{qr}", sb_x, cur_y, TEXT_SECONDARY, size=10, max_width=bar_w)
         cur_y += 16
 
-    # Group D: Head Pose status (compact)
-    if (cur_y + 18) < (h - footer_h):
+    # Group D: Head Pose status (compact sidebar or top-right card below ROI inset)
+    if head_pose_snapshot is not None:
+        ori_vi = localize_head_orientation(head_pose_snapshot.head_orientation)
+        hcal_short = {
+            "OK": "HC:OK",
+            "CALIBRATING": "HC:Đang chạy",
+            "UNRELIABLE": "HC:Không tin cậy",
+            "INSUFFICIENT": "HC:Thiếu mẫu",
+            "NONE": "HC:Mặc định",
+        }.get(head_pose_snapshot.calibration_status, head_pose_snapshot.calibration_status)
+        if (
+            head_pose_snapshot.rel_yaw_deg is not None
+            and head_pose_snapshot.rel_pitch_deg is not None
+            and head_pose_snapshot.rel_roll_deg is not None
+        ):
+            ypr_txt = (
+                f"Y:{head_pose_snapshot.rel_yaw_deg:+5.1f} "
+                f"P:{head_pose_snapshot.rel_pitch_deg:+5.1f} "
+                f"R:{head_pose_snapshot.rel_roll_deg:+5.1f}"
+            )
+        else:
+            ypr_txt = "Y: N/A  P: N/A  R: N/A"
+        head_col = (
+            COLOR_L1_YELLOW
+            if head_pose_snapshot.head_state == "DISTRACTION_WARNING"
+            else (
+                COLOR_INFO_AMBER
+                if head_pose_snapshot.head_orientation in ("UNKNOWN", "HEAD_TILT", "CALIBRATING")
+                else COLOR_OK_BRIGHT
+            )
+        )
+        # Render compact head-pose card on right side (below debug ROI inset if shown) so 480p sidebar never clips
+        hp_w = 180
+        hp_h = 64
+        hp_x = max(sb_w + 6, w - hp_w - 8)
+        hp_y = (60 + 78 + 42 + 6) if (debug_roi and dual_roi is not None) else 60
+        if hp_x + hp_w <= w and hp_y + hp_h <= h - footer_h - 4:
+            draw_filled_rect(img, hp_x, hp_y, hp_x + hp_w, hp_y + hp_h, SURFACE_BG, alpha=0.84)
+            cv2.rectangle(
+                img,
+                (hp_x, hp_y),
+                (hp_x + hp_w, hp_y + hp_h),
+                COLOR_L1_YELLOW if head_pose_snapshot.distraction_active else BORDER_SUBTLE,
+                1,
+            )
+            tr.draw_text(img, f"Đầu: {ori_vi}", hp_x + 7, hp_y + 4, head_col, size=11, bold=True, max_width=hp_w - 12)
+            tr.draw_text(img, ypr_txt, hp_x + 7, hp_y + 22, TEXT_PRIMARY, size=10, mono=True, max_width=hp_w - 12)
+            state_tag = (
+                f"Lệch {head_pose_snapshot.head_deviation_sec:.1f}s | {hcal_short}"
+                if head_pose_snapshot.head_state != "EXPERIMENTAL_DISABLED"
+                else f"CB tắt | {hcal_short}"
+            )
+            tr.draw_text(img, state_tag, hp_x + 7, hp_y + 40, TEXT_SECONDARY, size=10, mono=True, max_width=hp_w - 12)
+    elif (cur_y + 18) < (h - footer_h):
         head_vi = localize_head_state(snapshot.head_state)
         head_col = COLOR_L1_YELLOW if snapshot.head_state == "DISTRACTION_WARNING" else TEXT_SECONDARY
         tr.draw_text(img, head_vi, sb_x, cur_y + 2, head_col, size=10, max_width=bar_w)

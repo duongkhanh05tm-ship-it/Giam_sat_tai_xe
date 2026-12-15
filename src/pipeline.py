@@ -40,6 +40,15 @@ from src.face_metrics import (
     head_pose_from_transform_matrix,
     mouth_aspect_ratio,
 )
+from src.head_pose import (
+    AlertArbitrator,
+    HeadDistractionAnalyzer,
+    HeadPoseCalibrator,
+    HeadPoseConfig,
+    HeadPoseMeasurement,
+    HeadPoseSnapshot,
+    extract_head_pose_from_matrix,
+)
 from src.hud import draw_eye_contours, draw_hud, fit_frame_to_window
 from src.localization import WINDOW_TITLE_VI
 from src.session_logger import SessionLogger, close_runtime_logger, setup_runtime_logger
@@ -75,6 +84,29 @@ class RunSummary:
     svm_model_sha256: str = ""
     svm_frames_classified: int = 0
     svm_unknown_frames: int = 0
+    head_distraction_episodes: int = 0
+
+
+def _make_head_pose_config(cfg: BaselineConfig) -> HeadPoseConfig:
+    return HeadPoseConfig(
+        method=cfg.head_pose_method,
+        enable_warning=cfg.enable_head_pose_warning,
+        yaw_threshold_deg=cfg.head_yaw_threshold_deg,
+        pitch_down_threshold_deg=cfg.head_pitch_down_threshold_deg,
+        pitch_up_threshold_deg=cfg.head_pitch_up_threshold_deg,
+        roll_threshold_deg=cfg.head_roll_threshold_deg,
+        hysteresis_deg=cfg.head_pose_hysteresis_deg,
+        ema_alpha=cfg.head_pose_ema_alpha,
+        distraction_duration_sec=cfg.head_distraction_sec,
+        recovery_forward_sec=cfg.head_recovery_forward_sec,
+        roll_triggers_distraction=cfg.head_roll_triggers_distraction,
+        tracking_lost_grace_sec=cfg.tracking_lost_grace_sec,
+        max_dt_sec=cfg.max_dt_sec,
+        cal_duration_sec=cfg.calibration_duration_sec,
+        cal_max_duration_sec=cfg.calibration_max_duration_sec,
+        cal_min_samples=cfg.calibration_min_samples,
+        cal_stable_frames=cfg.calibration_stable_frames,
+    )
 
 
 def _make_calibrator(cfg: BaselineConfig) -> BaselineCalibrator:
@@ -171,6 +203,9 @@ def run_baseline_monitor(
         )
 
     calibrator = _make_calibrator(cfg) if run_calibration else None
+    head_pose_cfg = _make_head_pose_config(cfg)
+    head_calibrator = HeadPoseCalibrator(head_pose_cfg) if run_calibration else None
+    head_analyzer = HeadDistractionAnalyzer(head_pose_cfg)
     hybrid_cfg = _make_hybrid_config(cfg)
     hybrid_fusion = HybridEyeStateFusion(hybrid_cfg) if active_mode == "hybrid" else None
     analyzer = DriverTemporalAnalyzer(
@@ -287,6 +322,7 @@ def run_baseline_monitor(
 
             ear_l = ear_r = mar = None
             head_pose = None
+            head_meas: HeadPoseMeasurement | None = None
             left_contour = right_contour = None
             dual_roi: DualEyeROIResult | None = None
             svm_out: DualEyeSVMOutput | None = None
@@ -301,6 +337,15 @@ def run_baseline_monitor(
                 head_pose = head_pose_from_transform_matrix(face_obs.transform_matrix)
                 if head_pose is None:
                     head_pose = head_pose_angles(lm, w, h)
+
+                t_hp0 = time.perf_counter()
+                head_meas = extract_head_pose_from_matrix(
+                    face_obs.transform_matrix,
+                    is_mirrored_input=False,
+                    max_valid_abs_angle_deg=head_pose_cfg.max_valid_abs_angle_deg,
+                    max_ortho_error=head_pose_cfg.max_ortho_error,
+                )
+                _record_timing("head_pose_ms", (time.perf_counter() - t_hp0) * 1000.0)
 
                 if show_contours and not headless:
                     left_contour = extract_eye_contour_pixels(lm, LEFT_EYE_CONTOUR_IDX, w, h)
@@ -369,7 +414,24 @@ def run_baseline_monitor(
             roi_r_r = svm_out.right.reason_code if svm_out is not None else ""
             svm_infer_ms = svm_out.total_inference_ms if svm_out is not None else None
 
+            # Independent neutral head-pose calibration & temporal distraction update (never affects Eye C1/H3a)
+            t_hp_t0 = time.perf_counter()
+            head_cal_now = head_calibrator is not None and not head_calibrator.is_finished
+            if head_cal_now:
+                hp_prof = head_calibrator.add_sample(packet.timestamp_sec, head_meas)
+                if hp_prof is not None:
+                    head_analyzer.set_calibration(hp_prof)
+                    head_cal_now = False
+            head_snap: HeadPoseSnapshot = head_analyzer.update(
+                packet.timestamp_sec,
+                head_meas,
+                calibrating=head_cal_now,
+                is_black_frame=black_frame,
+            )
+            _record_timing("head_pose_temporal_ms", (time.perf_counter() - t_hp_t0) * 1000.0)
+
             t_temp0 = time.perf_counter()
+            arb_source = "NONE"
             if calibrating_now:
                 ear_avg = (
                     0.5 * (ear_l + ear_r)
@@ -493,8 +555,19 @@ def run_baseline_monitor(
                     warning_events += 1
                 prev_drowsiness_state = snapshot.drowsiness_state
 
-                if snapshot.alert_level > 0:
-                    alerter.trigger(snapshot.alert_level)
+                snapshot.head_state = head_snap.head_state
+                snapshot.rel_pitch_deg = head_snap.rel_pitch_deg
+                snapshot.rel_yaw_deg = head_snap.rel_yaw_deg
+                snapshot.rel_roll_deg = head_snap.rel_roll_deg
+                snapshot.head_deviation_sec = head_snap.head_deviation_sec
+
+                arb = AlertArbitrator.arbitrate(
+                    eye_alert_level=snapshot.alert_level,
+                    head_alert_active=head_snap.distraction_active,
+                )
+                arb_source = arb.active_source
+                if arb.audio_level > 0:
+                    alerter.trigger(arb.audio_level)
                 else:
                     alerter.clear()
             t_temp1 = time.perf_counter()
@@ -506,6 +579,10 @@ def run_baseline_monitor(
                     packet.timestamp_ms,
                     fps,
                     frame_index=frames_processed,
+                    head_orientation=head_snap.head_orientation,
+                    head_cal_status=head_snap.calibration_status,
+                    alert_source=arb_source,
+                    head_distraction_episodes=head_snap.distraction_episode_count,
                 )
 
             frames_processed += 1
@@ -545,6 +622,7 @@ def run_baseline_monitor(
                     debug_roi=debug_roi,
                     dual_roi=dual_roi,
                     svm_output=svm_out,
+                    head_pose_snapshot=head_snap,
                 )
 
                 rendered = display
@@ -579,12 +657,15 @@ def run_baseline_monitor(
                     break
                 if key == ord("r"):
                     analyzer.reset()
+                    head_analyzer.reset()
                     alerter.clear()
                     app_logger.info("Runtime counters reset by user.")
                 elif key in (ord("c"), ord("C")):
                     calibrator = _make_calibrator(cfg)
+                    head_calibrator = HeadPoseCalibrator(head_pose_cfg)
                     calibration_profile = None
                     analyzer.reset(clear_history=False)
+                    head_analyzer.reset(clear_history=False)
                     alerter.clear()
                     app_logger.info("Recalibration triggered by user ('c').")
                 elif key in (ord("v"), ord("V")):
@@ -633,6 +714,7 @@ def run_baseline_monitor(
             svm_model_sha256=active_svm.model_sha256 if active_svm is not None else "",
             svm_frames_classified=svm_frames_classified,
             svm_unknown_frames=svm_unknown_frames,
+            head_distraction_episodes=head_analyzer._episode_count,
         )
     except Exception:
         app_logger.exception(

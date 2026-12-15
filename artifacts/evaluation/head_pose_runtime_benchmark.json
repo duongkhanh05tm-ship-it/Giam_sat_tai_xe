@@ -1,0 +1,82 @@
+{
+  "headless_480p_hybrid_pose": {
+    "frames": 300,
+    "steady_fps": 51.96,
+    "end_to_end": {
+      "count": 300,
+      "median_ms": 19.396,
+      "p95_ms": 23.532,
+      "mean_ms": 19.246
+    },
+    "head_pose_extract": {
+      "count": 300,
+      "median_ms": 0.143,
+      "p95_ms": 0.219,
+      "mean_ms": 0.144
+    },
+    "head_pose_temporal": {
+      "count": 300,
+      "median_ms": 0.025,
+      "p95_ms": 0.042,
+      "mean_ms": 0.031
+    },
+    "peak_rss_mb": 232.06
+  },
+  "headless_720p_hybrid_pose": {
+    "frames": 300,
+    "steady_fps": 54.88,
+    "end_to_end": {
+      "count": 300,
+      "median_ms": 17.584,
+      "p95_ms": 21.296,
+      "mean_ms": 18.22
+    },
+    "head_pose_extract": {
+      "count": 300,
+      "median_ms": 0.099,
+      "p95_ms": 0.15,
+      "mean_ms": 0.11
+    },
+    "head_pose_temporal": {
+      "count": 300,
+      "median_ms": 0.02,
+      "p95_ms": 0.029,
+      "mean_ms": 0.021
+    },
+    "peak_rss_mb": 273.03
+  },
+  "hud_480p_to_1080p_hybrid_pose": {
+    "frames": 300,
+    "steady_fps": 49.88,
+    "end_to_end_with_hud": {
+      "count": 300,
+      "median_ms": 19.266,
+      "p95_ms": 22.553,
+      "mean_ms": 20.049
+    },
+    "hud_plus_1080p_lb": {
+      "count": 300,
+      "median_ms": 5.903,
+      "p95_ms": 7.813,
+      "mean_ms": 6.245
+    },
+    "peak_rss_mb": 273.03
+  },
+  "hud_720p_to_1080p_hybrid_pose": {
+    "frames": 300,
+    "steady_fps": 37.73,
+    "end_to_end_with_hud": {
+      "count": 300,
+      "median_ms": 25.544,
+      "p95_ms": 31.627,
+      "mean_ms": 26.502
+    },
+    "hud_plus_1080p_lb": {
+      "count": 300,
+      "median_ms": 8.017,
+      "p95_ms": 10.478,
+      "mean_ms": 8.347
+    },
+    "peak_rss_mb": 288.45
+  }
+}

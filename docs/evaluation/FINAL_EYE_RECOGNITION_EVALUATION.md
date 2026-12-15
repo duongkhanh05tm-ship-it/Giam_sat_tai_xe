@@ -153,3 +153,27 @@ Tập Held-out Test chỉ có **`n = 2`** sự kiện GT `>= 4.0s`:
   - `03_confusion_matrices.png` — 6 ma trận nhầm lẫn kèm cột `UNKNOWN`.
   - `04_prolonged_closure_and_fa.png` — Prolonged Closure Recall theo cấp `L1/L2/L3` & Confirmed OPEN False Alarms/phút.
   - `05_runtime_fps_latency.png` — Thông lượng FPS & độ trễ median/p95 (`Headless` vs `Runtime + HUD`).
+
+---
+
+## 6. Ghi chú Làm rõ Hậu kiểm (`DMS-POSE-01` Phase A — Không ghi đè số liệu One-Shot gốc)
+
+Để đảm bảo minh bạch tuyệt đối về mẫu số và định nghĩa chỉ số trong bảng đánh giá một lần ở Mục 2:
+
+1. **Giải thích chênh lệch mẫu số frame `GT-known` giữa `EAR/Hybrid` và `SVM R0`:**
+   - `EAR + C1` và `Hybrid H3a + C1` chạy hiệu chuẩn mở đầu `C1` (`~3.2s/video`, tối đa `10.0s`), các frame trong lúc hiệu chuẩn không đưa vào ma trận nhầm lẫn giai đoạn giám sát (`monitoring_availability = post_cal_frames / total_video_frames`); riêng mẫu số đánh giá **sự kiện** (`186` blinks ở Eyeblink8, `70` prolonged events ở NITYMED+FL3D) luôn giữ cố định 100% toàn video (không loại bỏ sự kiện giao thoa hiệu chuẩn).
+   - `Frozen SVM R0` không yêu cầu hiệu chuẩn EAR nên giám sát từ frame `0` (`monitoring_availability = 100.0%`).
+   - Cụ thể:
+     - **Eyeblink8 Locked Test:** `29,769` tổng frame (`28,752` frame `GT-known`). Giai đoạn hiệu chuẩn `C1` chiếm `480` frame (`332` frame `GT-known`), còn **`28,420`** frame `GT-known` sau hiệu chuẩn (`monitoring_availability = 98.39%`).
+     - **NITYMED+FL3D Held-out Test:** `29,340` tổng frame (`17,530` frame `GT-known`). Giai đoạn hiệu chuẩn `C1` chiếm `2,302` frame (`1,359` frame `GT-known`, gồm `18` video `~3.2s` và `1` video `10.0s`), còn **`16,171`** frame `GT-known` sau hiệu chuẩn (`monitoring_availability = 92.15%`).
+2. **Phân biệt rõ các định nghĩa chỉ số:**
+   - `monitoring_availability`: tỷ lệ frame ở trạng thái giám sát (sau hiệu chuẩn) trên tổng số frame của video.
+   - `valid_coverage`: tỷ lệ frame dự đoán nhị phân hợp lệ (`OPEN/CLOSED`, khác `UNKNOWN`) trên tập frame `GT-known` trong giai đoạn giám sát.
+   - `Macro F1 penalizing UNKNOWN`: coi `UNKNOWN` trên `GT=CLOSED` là `FN_closed` và `UNKNOWN` trên `GT=OPEN` là `FN_open` (không thể làm đẹp điểm bằng cách trả `UNKNOWN`).
+   - `OPEN FPR`: các bảng ở Mục 2 báo cáo **`OPEN FPR on covered` = `FP / (FP + TN)`** (nghiêm ngặt hơn `OPEN FPR on all OPEN GT = FP / (FP + TN + UNK_on_OPEN)`, cả hai giá trị đều lưu trong `locked_rgb_evaluation.json`).
+   - **Phạm vi cảnh báo nhầm:** Trên Eyeblink8 (`0` sự kiện nhắm mắt kéo dài), mọi cảnh báo `L1+` đều là cảnh báo nhầm (`false_l1_total`). Trên NITYMED+FL3D, mọi cảnh báo không khớp sự kiện `microsleep` (`total_unmatched_alerts`) được tách rõ thành `confirmed_open_fa` (xác nhận trên frame `OPEN`), `yawning_context_alerts` (xảy ra khi ngáp — không có nhãn nhị phân mắt) và `unlabeled_unknown_alerts`.
+3. **So sánh hậu kiểm trên đúng tập frame chung sau hiệu chuẩn (Post-hoc Common-Frame Comparison — tính từ cache Locked Test đã lưu, không chạy tuning):**
+   - **Eyeblink8 (`28,420` frame chung):** `EAR + C1` (`F1_pen=0.7774`, `FPR_cov=3.71%`, `FPR_all=3.71%`), `SVM R0` (`Cov=89.16%`, `F1_pen=0.7235`, `C_Rec+U=95.41%`, `FPR_cov=4.67%`, `FPR_all=4.16%`), **`Hybrid H3a + C1`** (`Cov=99.23%`, **`F1_pen=0.8448`**, `C_Rec+U=99.00%`, `FPR_cov=2.08%`, `FPR_all=2.07%`).
+   - **NITYMED+FL3D (`16,171` frame chung):** `EAR + C1` (`F1_pen=0.9097`, `FPR_cov=9.07%`, `FPR_all=9.01%`), `SVM R0` (`Cov=73.46%`, `F1_pen=0.7856`, `C_Rec+U=78.93%`, `FPR_cov=9.24%`, `FPR_all=6.48%`), **`Hybrid H3a + C1`** (`Cov=97.37%`, **`F1_pen=0.9431`**, `C_Rec+U=95.28%`, `FPR_cov=3.82%`, `FPR_all=3.71%`).
+   - **Kết luận hậu kiểm:** Thứ tự xếp hạng và kết luận lựa chọn `Hybrid H3a + C1` hoàn toàn bất biến trên tập frame chung.
+

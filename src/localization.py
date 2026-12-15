@@ -64,10 +64,22 @@ CALIBRATION_STATUS_VI: dict[str, str] = {
 }
 
 HEAD_STATE_VI: dict[str, str] = {
-    "EXPERIMENTAL_DISABLED": "Giám sát hướng đầu: Tắt",
+    "EXPERIMENTAL_DISABLED": "Cảnh báo hướng đầu: Tắt",
+    "CALIBRATING": "Hiệu chuẩn hướng đầu",
     "NORMAL": "Hướng đầu: Bình thường",
     "DISTRACTION_WARNING": "Cảnh báo mất tập trung hướng đầu",
     "UNKNOWN": "Hướng đầu: Không xác định",
+}
+
+HEAD_ORIENTATION_VI: dict[str, str] = {
+    "CALIBRATING": "Đang hiệu chuẩn",
+    "FORWARD": "Nhìn thẳng",
+    "HEAD_LEFT": "Quay trái",
+    "HEAD_RIGHT": "Quay phải",
+    "HEAD_DOWN": "Cúi đầu",
+    "HEAD_UP": "Ngẩng đầu",
+    "HEAD_TILT": "Nghiêng đầu",
+    "UNKNOWN": "Không xác định",
 }
 
 ROI_QUALITY_VI: dict[str, str] = {
@@ -146,6 +158,10 @@ def localize_alert_level(level: int) -> str:
 
 def localize_head_state(state: str) -> str:
     return HEAD_STATE_VI.get(state, state)
+
+
+def localize_head_orientation(orientation: str) -> str:
+    return HEAD_ORIENTATION_VI.get(orientation, "Không xác định")
 
 
 def localize_calibration_phase(phase: str) -> str:

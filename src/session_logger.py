@@ -127,6 +127,11 @@ class SessionLogger:
         "fps",
         "svm_infer_ms",
         "event",
+        # DMS-POSE-01 backward-compatible head-pose & arbitration columns
+        "head_orientation",
+        "head_cal_status",
+        "alert_source",
+        "head_distraction_episodes",
     ]
 
     def __init__(
@@ -198,6 +203,10 @@ class SessionLogger:
         fps: float,
         force: bool = False,
         frame_index: int = 0,
+        head_orientation: str = "",
+        head_cal_status: str = "",
+        alert_source: str = "",
+        head_distraction_episodes: int = 0,
     ) -> bool:
         """Log snapshot if interval elapsed, state changed, event occurred, or forced."""
         if self._closed:
@@ -267,6 +276,10 @@ class SessionLogger:
             "fps": f"{fps:.2f}",
             "svm_infer_ms": self._fmt(snapshot.svm_infer_ms, 3),
             "event": snapshot.event,
+            "head_orientation": head_orientation,
+            "head_cal_status": head_cal_status,
+            "alert_source": alert_source,
+            "head_distraction_episodes": int(head_distraction_episodes),
         }
         self._writer.writerow(row)
         self.rows_written += 1

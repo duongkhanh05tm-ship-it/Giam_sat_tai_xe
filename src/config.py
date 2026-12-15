@@ -58,11 +58,19 @@ class BaselineConfig:
     black_frame_std_thresh: float = 2.0
     black_frame_duration_sec: float = 1.0
 
-    # Experimental head-pose distraction settings (R05: disabled by default)
+    # Experimental head-pose distraction settings (R05: disabled by default; DMS-POSE-01 P2)
     enable_head_pose_warning: bool = False
+    head_pose_method: str = "transform_matrix"
     head_yaw_threshold_deg: float = 30.0
     head_pitch_threshold_deg: float = 20.0
+    head_pitch_down_threshold_deg: float = 20.0
+    head_pitch_up_threshold_deg: float = 24.0
+    head_roll_threshold_deg: float = 25.0
+    head_pose_hysteresis_deg: float = 4.0
+    head_pose_ema_alpha: float = 0.35
     head_distraction_sec: float = 2.0
+    head_recovery_forward_sec: float = 0.5
+    head_roll_triggers_distraction: bool = False
 
     # Alert & logging settings
     # Repeat intervals are measured START-TO-START (from start of one pattern to start of next).

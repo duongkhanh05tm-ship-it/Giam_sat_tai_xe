@@ -2,14 +2,16 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-EVAL-01`, nhánh `dms-eval-01`, checkpoint `DMS_EVAL_01_READY_FOR_REVIEW`):**
-> - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `C`), cảnh báo 3 cấp (`1.2s / 2.0s / 4.0s`), recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/maximize/fullscreen giữ tỷ lệ.
-> - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked IR Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Tách biệt hoàn toàn khỏi kết quả RGB.**
-> - **Tích hợp SVM thời gian thực & UX (`DMS-ML-03` / `DMS-ML-03B`, `06f2410`):** Cắt Eye ROI giải phẫu (`R0`), nạp mô hình đóng băng 1 lần có xác minh SHA-256, âm thanh 3 cấp kéo dài trên 1 worker duy nhất, Việt hóa HUD Unicode sắc nét, bộ khởi chạy Windows tối giản (`setup.bat`, `run.bat`).
-> - **Đánh giá Độc lập Cuối cùng trên 2 Locked RGB Tests (`DMS-EVAL-01`, one-shot không tuning — `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md`):**
->   - **Eyeblink8 Locked Test (`RGB_DAYTIME`, `2` chủ thể mới `EB8_S3/EB8_S4`, `4` video gồm `vid11_glasses`, `29,627` dòng nhãn, `186` blinks):** **`Hybrid H3a + C1`** đạt **`Macro F1 (Pen) = 0.8448`** (`+6.74 pp` vs `EAR+C1` `0.7774`, `+11.98 pp` vs `SVM R0` `0.7250`), `CLOSED Rec (+UNK) = 99.00%`, `OPEN FPR = 2.08%` (`-43.9%`), `Blink F1 = 0.9231`, `FA = 3` (`0.18/phút`, `-50%`).
->   - **NITYMED+FL3D Held-out Test (`RGB_NIGHT_REAL_CAR`, `8` chủ thể mới, `19` video xe thật ban đêm, `70` sự kiện `>= 1.2s`):** **`Hybrid H3a + C1`** đạt **`Macro F1 (Pen) = 0.9431`** (`+3.34 pp` vs `EAR+C1` `0.9097`, `+16.08 pp` vs `SVM R0` `0.7823`), `CLOSED Rec (+UNK) = 95.28%`, `OPEN FPR = 3.82%` (`-57.9%`), **`Prolonged Recall = 64/70 (91.4%)`** (`L2=27/32`, `L3=1/2`), **`Confirmed OPEN FA = 5` (`0.28/phút`, `-61.5%` vs EAR)**.
->   - **Hiệu năng runtime (video công khai, `artifacts/evaluation/runtime_benchmark.json`):** `Hybrid H3a + C1` đạt **`68.27 FPS`** headless 480p / **`50.06 FPS`** (`med 19.67ms`, `p95 22.28ms`) với HUD tiếng Việt + 2 ROI + letterbox 1080p, và **`34.84 FPS`** (`med 26.57ms`) từ nguồn 720p (`alerts=[1,2,3]`, `recovery=True`, `EOF=True`). `run.bat` mặc định giữ nguyên chờ phê duyệt chuyển sang giai đoạn tiếp theo.
+> **Trạng thái hiện tại (`DMS-POSE-01`, nhánh `dms-pose-01`, checkpoint `DMS_POSE_01_READY_FOR_REVIEW`):**
+> - **Pipeline Nhận diện Mắt Đóng băng Chính thức (`DMS-EVAL-01`, `424d45a`):** **`Hybrid H3a + C1`** (`configs/eye_recognition_freeze.json`, `Eye ROI R0` + shared HOG + Frozen SVM SHA-256 `db0c26d84066fb59...` + `C1` + `H3a` + Temporal `1.2/2.0/4.0s`) — giữ nguyên 100% checksum và hành vi.
+>   - `Eyeblink8 Locked Test`: `Macro F1 (Pen) = 0.8448`, `OPEN FPR = 2.08%`, `Blink F1 = 0.9231`, `FA = 3 (0.18/phút)`.
+>   - `NITYMED+FL3D Held-out Test`: `Macro F1 (Pen) = 0.9431`, `Prolonged Rec = 64/70 (91.4%)`, `Confirmed OPEN FA = 5 (0.28/phút)`.
+>   - `MRL Locked IR Test` (`DMS-ML-02`, tách riêng): `Acc = 85.03%`, `Macro F1 = 0.8500`, `ROC-AUC = 0.9334`.
+> - **Ước lượng Hướng đầu & Phát hiện Mất tập trung (`DMS-POSE-01` — `src/head_pose.py`, `configs/head_pose_freeze.json`, `docs/evaluation/HEAD_POSE_EVALUATION.md`):**
+>   - Tái sử dụng ma trận biến đổi 3D của MediaPipe (`Method A`, 1 lần suy luận/frame, chi phí `~0.12–0.17 ms`), chuẩn hóa quy ước dấu hướng tài xế (`+Yaw=Phải`, `+Pitch=Ngẩng`, `+Roll=Nghiêng phải`), hỗ trợ nhất quán ảnh gương/không gương.
+>   - Đánh giá trên `AFLW2000-3D` (`1,969` ảnh thật `±99°`): đạt **`Mean MAE = 3.08° (Dev) / 3.26° (Held-out Test)`** trong dải lái xe `±35°` (`Cov 99.6% / 98.9%`), vượt trội `3.2×` so với `solvePnP`.
+>   - Hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), máy trạng thái thời gian (`FORWARD / HEAD_LEFT / HEAD_RIGHT / HEAD_DOWN / HEAD_UP / HEAD_TILT / CALIBRATING / UNKNOWN`), cấu hình đóng băng `P2` (`Yaw 30°`, `PitchDown 20°`, `PitchUp 24°`, `Roll 25°`, `2.0s`, `roll_triggers_distraction=False`, mặc định tắt cảnh báo theo R05, bật qua `--head-pose`), phân xử cảnh báo thống nhất `AlertArbitrator` (`Eye L3 > L2 > L1 > Head`) trên 1 worker âm thanh duy nhất.
+>   - Hiệu năng kèm HUD tiếng Việt + 2 ROI + Thẻ hướng đầu + 1080p letterbox: **`49.88 FPS`** (480p, `med 19.27ms`) / **`37.73 FPS`** (720p, `med 25.54ms`, `p95 31.63ms`). `run.bat` và `setup.bat` giữ nguyên.
 
 ---
 
@@ -68,6 +70,9 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 
 # Chế độ Hybrid EAR + Frozen SVM (DMS-HYBRID-01, thử nghiệm qua CLI; run.bat chưa đổi mặc định)
 .\.venv\Scripts\python.exe main.py --source 0 --mode hybrid --calibrate --debug-roi
+
+# Chế độ Hybrid kèm giám sát & cảnh báo hướng đầu (DMS-POSE-01, thử nghiệm trên video công khai)
+.\.venv\Scripts\python.exe main.py --source "data\external_rgb\nitymed\DSM_Dataset-HDTV720\Microsleep\Female\HDTV720\P1043089_720.mp4" --mode hybrid --calibrate --debug-roi --head-pose --no-audio
 
 # Chế độ so sánh EAR vs SVM (ghi log cả 2; EAR điều khiển cảnh báo)
 .\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate --compare
@@ -133,9 +138,11 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.evaluation.run_locked_rgb_evaluation --out artifacts/evaluation/locked_rgb_evaluation.json
 .\.venv\Scripts\python.exe -m src.evaluation.run_runtime_verification --out artifacts/evaluation/runtime_benchmark.json
 .\.venv\Scripts\python.exe -m src.evaluation.generate_eval_charts
+# DMS-POSE-01: Benchmark sai số góc đầu AFLW2000-3D (Method A vs B) & khảo sát ổn định 30 video Dev
+.\.venv\Scripts\python.exe -m src.evaluation.run_head_pose_dev_evaluation --out artifacts/evaluation/head_pose_evaluation.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (110 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (119 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -153,9 +160,10 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/eye_fusion.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng, suy luận thời gian thực và bộ hợp nhất chuẩn duy nhất Hybrid EAR + SVM (`DMS-HYBRID-01`).
-- `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `run_calibration_dev_experiments.py`, `run_locked_rgb_evaluation.py`, `run_runtime_verification.py`, `generate_eval_charts.py`, `rgb_eval.py` & `rgb_annotator.py`.
-- `configs/eye_recognition_freeze.json` & `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md`: Bản đặc tả đóng băng toàn bộ pipeline nhận diện mắt và báo cáo đánh giá độc lập cuối cùng kèm 5 biểu đồ (`artifacts/evaluation/charts/`).
-- `tests/`: **110 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 + `9` DMS-HYBRID-01 + `4` DMS-HYBRID-02 + `6` DMS-HYBRID-03 + `3` DMS-EVAL-01 freeze integrity & locked evaluator).
+- `src/head_pose.py` & `configs/head_pose_freeze.json`: Ước lượng hướng đầu Method A (`transform_matrix`), hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), phát hiện mất tập trung theo thời gian (`HeadDistractionAnalyzer`), và phân xử ưu tiên cảnh báo thống nhất (`AlertArbitrator`).
+- `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `run_calibration_dev_experiments.py`, `run_locked_rgb_evaluation.py`, `run_runtime_verification.py`, `run_head_pose_dev_evaluation.py`, `generate_eval_charts.py`, `rgb_eval.py` & `rgb_annotator.py`.
+- `configs/eye_recognition_freeze.json`, `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md` & `docs/evaluation/HEAD_POSE_EVALUATION.md`: Bản đặc tả đóng băng và báo cáo đánh giá độc lập cuối cùng kèm 5 biểu đồ (`artifacts/evaluation/charts/`).
+- `tests/`: **119 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 + `9` DMS-HYBRID-01 + `4` DMS-HYBRID-02 + `6` DMS-HYBRID-03 + `3` DMS-EVAL-01 + `9` DMS-POSE-01 head pose, distraction, arbitration & frozen eye parity).
 
 ---
 
