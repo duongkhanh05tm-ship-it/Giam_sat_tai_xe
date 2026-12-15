@@ -44,7 +44,8 @@ class ThemeTokens:
     warn_l1_bg: str = "#451A03"
     warn_l2: str = "#F97316"
     warn_l2_bg: str = "#431407"
-    danger_l3: str = "#EF4444"
+    danger_l3: str = "#F87171"
+    danger_banner: str = "#B91C1C"
     danger_l3_bg: str = "#450A0A"
     muted_badge: str = "#475569"
     muted_badge_bg: str = "#1E293B"
@@ -199,6 +200,15 @@ def build_dark_stylesheet(t: ThemeTokens = TOKENS) -> str:
         background-color: #B91C1C;
     }}
 
+    QPushButton[variant]:disabled {{
+        background-color: {t.surface_bg};
+        border: 1px solid {t.border};
+        color: {t.text_muted};
+    }}
+    QPushButton[variant]:focus, QPushButton[navButton="true"][active]:focus {{
+        border: 2px solid {t.focus_ring};
+    }}
+
     /* Form Controls */
     QComboBox, QSpinBox, QLineEdit {{
         background-color: {t.elevated_bg};
@@ -220,6 +230,7 @@ def build_dark_stylesheet(t: ThemeTokens = TOKENS) -> str:
     }}
 
     QCheckBox {{
+        border: 2px solid transparent;
         spacing: 8px;
         color: {t.text_primary};
         background: transparent;

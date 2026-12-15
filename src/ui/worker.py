@@ -17,10 +17,12 @@ from collections import deque
 import csv
 from dataclasses import dataclass
 import json
+import logging
+import math
 from pathlib import Path
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 import cv2
 from PySide6.QtCore import QThread, Signal
@@ -57,6 +59,7 @@ class DisplayFramePacket:
     total_video_frames: int
     video_fps: float
     display_frames_dropped: int
+    capture_started: float = 0.0
 
 
 class LatestFrameSlot:
@@ -162,7 +165,6 @@ class MonitoringWorker(QThread):
         self._audio_enabled = bool(self._config.enable_audio)
         self._head_warning_enabled = bool(self._config.enable_head_pose_warning)
         self._head_warning_dirty = False
-        self._audio_dirty = False
 
     def request_stop(self) -> None:
         self._stop_event.set()
@@ -188,7 +190,6 @@ class MonitoringWorker(QThread):
     def set_audio_enabled(self, enabled: bool) -> None:
         with self._state_lock:
             self._audio_enabled = bool(enabled)
-            self._audio_dirty = True
 
     def set_head_pose_warning_enabled(self, enabled: bool) -> None:
         with self._state_lock:
@@ -208,7 +209,7 @@ class MonitoringWorker(QThread):
         last_ts_sec = 0.0
         frame_times: deque[float] = deque(maxlen=30)
         inf_fps = 0.0
-        inf_ms_list: list[float] = []
+        inference_ms_total = 0.0
 
         try:
             self.status_changed.emit("OPENING", "Đang mở nguồn camera/video và nạp mô hình…")
@@ -235,7 +236,7 @@ class MonitoringWorker(QThread):
                 height=self._config.camera_height,
             )
             is_live = video.is_live
-            total_video_frames = 0 if is_live else max(0, int(video._cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0))
+            total_video_frames = video.frame_count
             video_fps = float(video.nominal_fps or 30.0)
             source_type = "webcam" if is_live else "video"
 
@@ -258,7 +259,7 @@ class MonitoringWorker(QThread):
                 "Đang hiệu chuẩn (nhìn thẳng, mở mắt tự nhiên)…" if self._run_calibration else "Đang giám sát",
             )
             t_start_wall = time.perf_counter()
-            prev_video_ts = None
+            playback_origin = None
 
             while not self._stop_event.is_set():
                 if self._max_frames is not None and engine.frames_processed >= self._max_frames:
@@ -268,7 +269,8 @@ class MonitoringWorker(QThread):
                 if self._pause_event.is_set():
                     if alerter is not None:
                         alerter.clear()
-                    time.sleep(0.03)
+                    playback_origin = None
+                    self._stop_event.wait(0.03)
                     continue
 
                 # Apply live user control updates safely
@@ -284,27 +286,42 @@ class MonitoringWorker(QThread):
                     if self._head_warning_dirty:
                         engine.set_head_pose_warning_enabled(self._head_warning_enabled)
                         self._head_warning_dirty = False
-                    if self._audio_dirty:
-                        if not self._audio_enabled:
-                            alerter.clear()
-                        self._audio_dirty = False
-                    audio_now = self._audio_enabled
+                    audio_now = self._audio_enabled and (is_live or self._pace_realtime)
 
-                tf0 = time.perf_counter()
+                if audio_now and not alerter.enable_audio:
+                    alerter.close()
+                    alerter = AlertSystem(enable_audio=True, config=self._config)
+                elif not audio_now and alerter.enable_audio:
+                    alerter.clear()
+
+                capture_started = tf0 = time.perf_counter()
                 packet = video.read()
                 if packet is None:
+                    if is_live or not engine.frames_processed:
+                        raise RuntimeError("Không đọc được khung hình từ nguồn camera/video.")
                     ended_reason = "EOF"
                     break
 
-                # Optional real-time pacing for video playback (never changes video timestamps!)
-                if not is_live and self._pace_realtime and prev_video_ts is not None:
-                    target_dt = max(0.0, packet.timestamp_sec - prev_video_ts)
-                    elapsed_dt = time.perf_counter() - tf0
-                    if target_dt > elapsed_dt and target_dt < 1.0:
-                        rem = target_dt - elapsed_dt
-                        if self._stop_event.wait(timeout=rem):
+                # Anchor playback to source PTS so inference time is not added to each interval.
+                if not is_live and self._pace_realtime:
+                    if playback_origin is None:
+                        playback_origin = tf0 - packet.timestamp_sec
+                    deadline = playback_origin + packet.timestamp_sec
+                    while not self._stop_event.is_set() and not self._pause_event.is_set():
+                        remaining = deadline - time.perf_counter()
+                        if remaining <= 0:
                             break
-                prev_video_ts = packet.timestamp_sec
+                        self._stop_event.wait(min(remaining, 0.03))
+                    if self._stop_event.is_set():
+                        break
+                    if self._pause_event.is_set():
+                        alerter.clear()
+                        while self._pause_event.is_set() and not self._stop_event.wait(0.03):
+                            continue
+                        if self._stop_event.is_set():
+                            break
+                        playback_origin = time.perf_counter() - packet.timestamp_sec
+                    tf0 = time.perf_counter()
                 last_ts_sec = packet.timestamp_sec
 
                 res = engine.process_frame(
@@ -315,7 +332,7 @@ class MonitoringWorker(QThread):
                     extract_roi_when_ear=tech_mode,
                 )
                 inf_ms = (time.perf_counter() - tf0) * 1000.0
-                inf_ms_list.append(inf_ms)
+                inference_ms_total += inf_ms
 
                 now_p = time.perf_counter()
                 frame_times.append(now_p)
@@ -334,7 +351,8 @@ class MonitoringWorker(QThread):
                     self.status_changed.emit("MONITORING", "Đang giám sát")
 
                 # Single AlertSystem controlled strictly by canonical AlertArbitrator
-                if audio_now and res.arbitrated_alert.audio_level > 0:
+                if (audio_now and res.arbitrated_alert.audio_level > 0
+                        and not self._stop_event.is_set() and not self._pause_event.is_set()):
                     alerter.trigger(res.arbitrated_alert.audio_level)
                 else:
                     alerter.clear()
@@ -367,6 +385,7 @@ class MonitoringWorker(QThread):
                         right_roi_qimg = bgr_to_owned_qimage(res.dual_roi.right.roi_bgr)
 
                 pkt = DisplayFramePacket(
+                    capture_started=capture_started,
                     frame_qimage=frame_qimg,
                     left_roi_qimage=left_roi_qimg,
                     right_roi_qimage=right_roi_qimg,
@@ -405,33 +424,23 @@ class MonitoringWorker(QThread):
             self.error_occurred.emit(error_msg)
         finally:
             self.status_changed.emit("STOPPING", "Đang giải phóng tài nguyên…")
-            if alerter is not None:
+            log_path = session_logger.get_path() if session_logger else None
+            for resource in (alerter, session_logger, engine, video):
+                if resource is None:
+                    continue
                 try:
-                    alerter.close()
-                except Exception:
-                    pass
-            log_path = None
-            if session_logger is not None:
-                log_path = session_logger.get_path()
-                try:
-                    session_logger.close()
-                except Exception:
-                    pass
-            if engine is not None:
-                try:
-                    engine.close()
-                except Exception:
-                    pass
-            if video is not None:
-                try:
-                    video.release()
-                except Exception:
-                    pass
-
+                    if resource is video:
+                        video.release()
+                    else:
+                        resource.close()
+                except Exception as exc:
+                    logging.getLogger(__name__).exception("Session cleanup failed")
+                    ended_reason = "ERROR"
+                    error_msg += f" Lỗi đóng {type(resource).__name__}: {exc}"
+                    self.error_occurred.emit(error_msg)
             avg_fps = (
-                round(1000.0 / (sum(inf_ms_list) / len(inf_ms_list)), 2)
-                if inf_ms_list
-                else 0.0
+                round(1000.0 * engine.frames_processed / inference_ms_total, 2)
+                if engine and inference_ms_total > 0 else 0.0
             )
             last_snap = engine.last_snapshot if engine is not None else None
             cal_p = engine.calibration_profile if engine is not None else None
@@ -482,102 +491,85 @@ class SessionHistoryRecord:
     alert_series: list[int]
 
 
-def parse_session_csv_record(csv_path: Path, max_timeline_points: int = 600) -> SessionHistoryRecord:
-    """Parse one existing SessionLogger CSV (+ optional .meta.json) safely and backward-compatibly."""
+def _finite(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def parse_session_csv_record(
+    csv_path: Path, max_timeline_points: int = 600, *, cancelled: Callable[[], bool] | None = None
+) -> SessionHistoryRecord:
+    """Stream counters over every row, retaining only a bounded chart and its last point."""
+    if max_timeline_points < 2:
+        raise ValueError("A timeline needs at least two endpoints")
     meta_path = csv_path.with_suffix(".meta.json")
     meta: dict[str, Any] = {}
     if meta_path.is_file():
         try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except Exception:
-            meta = {}
+            parsed = json.loads(meta_path.read_text(encoding="utf-8"))
+            if not isinstance(parsed, dict):
+                raise ValueError("Expected metadata object")
+            meta = parsed
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).warning("Using CSV without %s: %s", meta_path.name, exc)
 
-    rows: list[dict[str, str]] = []
-    with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as f:
-        reader = csv.DictReader(f)
-        for r in reader:
-            rows.append(r)
-
-    session_id = str(meta.get("session_id") or csv_path.stem)
-    created_at = str(meta.get("created_at") or (rows[0].get("timestamp", "") if rows else ""))
-    source_type = str(meta.get("source_type") or (rows[0].get("source_type", "unknown") if rows else "unknown"))
-    active_mode = str(meta.get("active_mode") or (rows[0].get("active_mode", "ear") if rows else "ear"))
-
-    if not rows:
-        return SessionHistoryRecord(
-            session_id=session_id,
-            csv_path=str(csv_path),
-            created_at=created_at,
-            source_type=source_type,
-            active_mode=active_mode,
-            duration_sec=0.0,
-            row_count=0,
-            blink_count=0,
-            eye_episodes=0,
-            head_episodes=0,
-            tracking_ok_pct=0.0,
-            l1_rows=0,
-            l2_rows=0,
-            l3_rows=0,
-            head_warn_rows=0,
-            ts_series=[],
-            ear_series=[],
-            yaw_series=[],
-            pitch_series=[],
-            alert_series=[],
-        )
-
-    def _f(val: str | None) -> float | None:
-        if val is None or val == "":
-            return None
-        try:
-            return float(val)
-        except ValueError:
-            return None
-
-    def _i(val: str | None) -> int:
-        if val is None or val == "":
-            return 0
-        try:
-            return int(float(val))
-        except ValueError:
-            return 0
-
-    t_first = _f(rows[0].get("elapsed_sec")) or 0.0
-    t_last = _f(rows[-1].get("elapsed_sec")) or t_first
-    duration_sec = max(0.0, t_last - t_first)
-    blinks = max(_i(r.get("blink_count")) for r in rows)
-    eye_eps = max(_i(r.get("episode_count")) for r in rows)
-    head_eps = max(_i(r.get("head_distraction_episodes")) for r in rows)
-    trk_ok = sum(1 for r in rows if r.get("tracking_status") == "TRACKING_OK")
-    l1 = sum(1 for r in rows if _i(r.get("alert_level")) == 1)
-    l2 = sum(1 for r in rows if _i(r.get("alert_level")) == 2)
-    l3 = sum(1 for r in rows if _i(r.get("alert_level")) >= 3)
-    hw = sum(1 for r in rows if r.get("head_state") == "DISTRACTION_WARNING")
-
-    stride = max(1, len(rows) // max_timeline_points)
-    sampled = rows[::stride]
+    first = {}
+    start = end = None
+    n = blinks = eye_eps = head_eps = trk_ok = head_warn = 0
+    levels = [0, 0, 0, 0]
+    stride = 1
+    sampled = []
+    last = None
+    with csv_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if cancelled and cancelled():
+                raise InterruptedError("History load cancelled")
+            if n == 0:
+                first = row
+            ts = _finite(row.get("elapsed_sec"))
+            if ts is not None:
+                if start is None:
+                    start = ts
+                end = ts
+            blinks = max(blinks, int(_finite(row.get("blink_count")) or 0))
+            eye_eps = max(eye_eps, int(_finite(row.get("episode_count")) or 0))
+            head_eps = max(head_eps, int(_finite(row.get("head_distraction_episodes")) or 0))
+            trk_ok += row.get("tracking_status") == "TRACKING_OK"
+            head_warn += row.get("head_state") == "DISTRACTION_WARNING"
+            level = int(_finite(row.get("alert_level")) or 0)
+            level = level if 0 <= level <= 3 else 0
+            levels[level] += 1
+            last = (end or 0.0, _finite(row.get("ear_avg")), _finite(row.get("rel_yaw_deg")),
+                    _finite(row.get("rel_pitch_deg")), level)
+            if n % stride == 0:
+                if len(sampled) >= max_timeline_points:
+                    sampled = sampled[::2]
+                    stride *= 2
+                if n % stride == 0:
+                    sampled.append(last)
+            n += 1
+    if last is not None and sampled[-1] is not last:
+        if len(sampled) == max_timeline_points:
+            sampled.pop()
+        sampled.append(last)
     return SessionHistoryRecord(
-        session_id=session_id,
+        session_id=str(meta.get("session_id") or csv_path.stem),
         csv_path=str(csv_path),
-        created_at=created_at[:19],
-        source_type=source_type,
-        active_mode=active_mode,
-        duration_sec=round(duration_sec, 1),
-        row_count=len(rows),
-        blink_count=blinks,
-        eye_episodes=eye_eps,
-        head_episodes=head_eps,
-        tracking_ok_pct=round(trk_ok / len(rows) * 100.0, 1),
-        l1_rows=l1,
-        l2_rows=l2,
-        l3_rows=l3,
-        head_warn_rows=hw,
-        ts_series=[(_f(r.get("elapsed_sec")) or 0.0) for r in sampled],
-        ear_series=[_f(r.get("ear_avg")) for r in sampled],
-        yaw_series=[_f(r.get("rel_yaw_deg")) for r in sampled],
-        pitch_series=[_f(r.get("rel_pitch_deg")) for r in sampled],
-        alert_series=[_i(r.get("alert_level")) for r in sampled],
+        created_at=str(meta.get("created_at") or first.get("timestamp") or "")[:19],
+        source_type=str(meta.get("source_type") or first.get("source_type") or "unknown"),
+        active_mode=str(meta.get("active_mode") or first.get("active_mode") or "ear"),
+        duration_sec=round(max(0.0, (end or 0.0) - (start or 0.0)), 1),
+        row_count=n, blink_count=blinks, eye_episodes=eye_eps, head_episodes=head_eps,
+        tracking_ok_pct=round(100 * trk_ok / n, 1) if n else 0.0,
+        l1_rows=levels[1], l2_rows=levels[2], l3_rows=levels[3], head_warn_rows=head_warn,
+        ts_series=[x[0] for x in sampled], ear_series=[x[1] for x in sampled],
+        yaw_series=[x[2] for x in sampled], pitch_series=[x[3] for x in sampled],
+        alert_series=[x[4] for x in sampled],
     )
 
 
@@ -600,10 +592,15 @@ class SessionHistoryLoader(QThread):
             files = sorted(self._log_dir.glob("session_*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
             records: list[SessionHistoryRecord] = []
             for p in files[: self._max_sessions]:
+                if self.isInterruptionRequested():
+                    return
                 try:
-                    records.append(parse_session_csv_record(p))
-                except Exception:
-                    continue
-            self.loaded.emit(records)
-        except Exception as exc:
+                    records.append(parse_session_csv_record(p, cancelled=self.isInterruptionRequested))
+                except InterruptedError:
+                    return
+                except (OSError, csv.Error, ValueError) as exc:
+                    logging.getLogger(__name__).warning("Cannot read %s: %s", p.name, exc)
+            if not self.isInterruptionRequested():
+                self.loaded.emit(records)
+        except OSError as exc:
             self.failed.emit(str(exc))

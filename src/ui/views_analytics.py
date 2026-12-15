@@ -7,6 +7,7 @@ from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -117,15 +118,27 @@ class HistoryView(QWidget):
         return list(self._records)
 
     def reload_async(self) -> None:
-        if self._loader is not None and self._loader.isRunning():
+        if self._loader is not None:
             return
         self.status_badge.set_badge("Đang tải nhật ký…", "accent")
         self.refresh_btn.setEnabled(False)
         loader = SessionHistoryLoader(self._log_dir, parent=self)
         loader.loaded.connect(self.set_records)
         loader.failed.connect(self._on_load_failed)
+        loader.finished.connect(self._loading_finished)
+        loader.finished.connect(loader.deleteLater)
         self._loader = loader
         loader.start()
+
+    def cancel_loading(self) -> bool:
+        if self._loader is None:
+            return True
+        self._loader.requestInterruption()
+        return self._loader.wait(1000)
+
+    def _loading_finished(self) -> None:
+        self._loader = None
+        self.refresh_btn.setEnabled(True)
 
     def set_records(self, records: list[SessionHistoryRecord]) -> None:
         self._records = list(records)
@@ -202,7 +215,10 @@ class HistoryView(QWidget):
         )
         if not dest:
             return
-        Path(dest).write_text(self.detail_lbl.text() + "\n", encoding="utf-8")
+        try:
+            Path(dest).write_text(self.detail_lbl.text() + "\n", encoding="utf-8")
+        except OSError as exc:
+            self.status_badge.set_badge(f"Lỗi xuất báo cáo: {exc}", "l3")
 
 
 class StatisticsView(QWidget):
@@ -322,14 +338,14 @@ class StatisticsView(QWidget):
         vals = [l1, l2, l3, hw]
         cols = [TOKENS.warn_l1, TOKENS.warn_l2, TOKENS.danger_l3, "#38BDF8"]
         ax1.bar(cats, vals, color=cols, width=0.55)
+        ax1.set_ylim(0, max(1, max(vals) * 1.1))
+        ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax1.set_title("Phân bố mẫu cảnh báo theo cấp (tất cả phiên)", color=TOKENS.text_primary, fontsize=9.5, fontweight="bold")
         ax1.set_ylabel("Số mẫu log", color=TOKENS.text_secondary, fontsize=8.5)
 
         # Plot 2: Selected session EAR timeline
-        ts_e = [t for t, e in zip(rec.ts_series, rec.ear_series) if e is not None]
-        ears = [e for e in rec.ear_series if e is not None]
-        if ts_e:
-            ax2.plot(ts_e, ears, color="#10B981", linewidth=1.3, label="EAR TB")
+        if any(e is not None for e in rec.ear_series):
+            ax2.plot(rec.ts_series, rec.ear_series, color="#10B981", linewidth=1.3, label="EAR TB")
             ax2.legend(loc="upper right", frameon=False, labelcolor=TOKENS.text_secondary, fontsize=8)
         else:
             ax2.text(0.5, 0.5, "Không có dữ liệu EAR", ha="center", va="center", color=TOKENS.text_muted, transform=ax2.transAxes)
@@ -338,15 +354,13 @@ class StatisticsView(QWidget):
         ax2.set_ylabel("EAR", color=TOKENS.text_secondary, fontsize=8.5)
 
         # Plot 3: Selected session Head Pose Yaw & Pitch timeline
-        ts_y = [t for t, y in zip(rec.ts_series, rec.yaw_series) if y is not None]
-        yaws = [y for y in rec.yaw_series if y is not None]
-        ts_p = [t for t, p in zip(rec.ts_series, rec.pitch_series) if p is not None]
-        pitches = [p for p in rec.pitch_series if p is not None]
-        if ts_y or ts_p:
-            if ts_y:
-                ax3.plot(ts_y, yaws, color="#38BDF8", linewidth=1.2, label="Yaw (°)")
-            if ts_p:
-                ax3.plot(ts_p, pitches, color="#F59E0B", linewidth=1.2, label="Pitch (°)")
+        has_yaw = any(y is not None for y in rec.yaw_series)
+        has_pitch = any(p is not None for p in rec.pitch_series)
+        if has_yaw or has_pitch:
+            if has_yaw:
+                ax3.plot(rec.ts_series, rec.yaw_series, color="#38BDF8", linewidth=1.2, label="Yaw (°)")
+            if has_pitch:
+                ax3.plot(rec.ts_series, rec.pitch_series, color="#F59E0B", linewidth=1.2, label="Pitch (°)")
             ax3.axhline(0.0, color="#64748B", linewidth=0.8, linestyle=":")
             ax3.legend(loc="upper right", frameon=False, labelcolor=TOKENS.text_secondary, fontsize=8)
         else:

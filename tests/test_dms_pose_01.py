@@ -320,7 +320,7 @@ class TestDMSPose01HeadPoseAndArbitration(unittest.TestCase):
         self.assertEqual(hp_freeze["selected_candidate"], "P2_moderate_y30_p20_d2p0")
 
         # Verify exact eye-behavior parity on real public video with head pose warning OFF vs ON
-        sample_vid = Path("data/external_rgb/eyeblink8/eyeblink8/8/27122013_151644_cam.avi")
+        sample_vid = Path("data/external_rgb/eyeblink8/eyeblink8/1/26122013_223310_cam.avi")
         if sample_vid.is_file():
             cfg_off = BaselineConfig.load("configs/baseline_config.json")
             cfg_off.enable_audio = False

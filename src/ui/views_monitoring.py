@@ -7,6 +7,7 @@ from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -43,6 +44,34 @@ from src.ui.worker import (
     MonitoringWorker,
     SessionFinishedSummary,
 )
+
+
+class _ControlBar(QFrame):
+    """Wrap the two groups when their controls no longer fit on one line."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setProperty("card", True)
+        self.groups = QHBoxLayout(self)
+        self.groups.setContentsMargins(10, 8, 10, 8)
+        self.groups.setSpacing(8)
+        self.left = QHBoxLayout()
+        self.right = QHBoxLayout()
+        self.groups.addLayout(self.left)
+        self.groups.addLayout(self.right)
+
+    def resizeEvent(self, event) -> None:
+        required = self.left.minimumSize().width() + self.right.minimumSize().width() + 28
+        direction = QBoxLayout.Direction
+        self.groups.setDirection(direction.TopToBottom if self.width() < required else direction.LeftToRight)
+        super().resizeEvent(event)
+
+
+def _stop_worker(worker: MonitoringWorker | None, wait_ms: int) -> bool:
+    if worker is None:
+        return True
+    worker.request_stop()
+    return not worker.isRunning() or worker.wait(wait_ms)
 
 
 def _fmt_duration(sec: float) -> str:
@@ -106,7 +135,7 @@ def _format_alert_banners(pkt: DisplayFramePacket) -> tuple[str, str, str, str, 
     elif arb.eye_alert_level >= 3:
         extra = " | Kèm nguy cơ mất tập trung hướng đầu" if arb.head_alert_active else ""
         bottom_text = f"[!!!] CẤP 3 — NGUY CƠ NGỦ GẬT CAO: Nhắm mắt kéo dài ({snap.observed_closed_sec:.1f}s){extra}"
-        bottom_bg = TOKENS.danger_l3
+        bottom_bg = TOKENS.danger_banner
         bottom_fg = "#FFFFFF"
         border = TOKENS.danger_l3
     elif arb.eye_alert_level == 2:
@@ -154,7 +183,7 @@ class LiveMonitoringView(QWidget):
         self,
         base_config: BaselineConfig,
         prefs: UIPreferences,
-        before_start_hook: Callable[[], None] | None = None,
+        before_start_hook: Callable[[], bool] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -173,18 +202,15 @@ class LiveMonitoringView(QWidget):
         root.setSpacing(10)
 
         # === Top Control Bar ===
-        ctrl_card = QFrame()
-        ctrl_card.setProperty("card", True)
-        ctrl_lay = QHBoxLayout(ctrl_card)
-        ctrl_lay.setContentsMargins(10, 8, 10, 8)
-        ctrl_lay.setSpacing(8)
+        ctrl_card = _ControlBar()
+        ctrl_lay = ctrl_card.left
 
         cam_lbl = QLabel("Nguồn camera:")
         cam_lbl.setProperty("transparent", True)
         self.cam_combo = QComboBox()
         self.cam_combo.addItem("Camera 0", 0)
-        self.cam_combo.addItem("Camera 1", 1)
-        self.cam_combo.addItem("Camera 2", 2)
+        for index in range(1, 17):
+            self.cam_combo.addItem(f"Camera {index}", index)
         self.cam_combo.setMinimumWidth(140)
 
         self.start_btn = QPushButton("Bắt đầu giám sát")
@@ -217,7 +243,7 @@ class LiveMonitoringView(QWidget):
         ctrl_lay.addWidget(self.cam_combo)
         ctrl_lay.addWidget(self.start_btn)
         ctrl_lay.addWidget(self.recal_btn)
-        ctrl_lay.addSpacing(6)
+        ctrl_lay = ctrl_card.right
         ctrl_lay.addWidget(self.audio_chk)
         ctrl_lay.addWidget(self.overlay_chk)
         ctrl_lay.addWidget(self.head_warn_chk)
@@ -367,15 +393,15 @@ class LiveMonitoringView(QWidget):
 
     def toggle_monitoring(self) -> None:
         if self.is_running:
-            self.stop_monitoring()
+            self.stop_monitoring(wait_ms=0)
         else:
             self.start_monitoring()
 
     def start_monitoring(self, source_override: str | int | None = None, max_frames: int | None = None) -> None:
         if self.is_running:
             return
-        if self._before_start_hook is not None:
-            self._before_start_hook()
+        if self._before_start_hook is not None and not self._before_start_hook():
+            return
 
         src = self.cam_combo.currentData() if source_override is None else source_override
         cfg = self._prefs.apply_to_runtime_config(self._base_config)
@@ -384,6 +410,7 @@ class LiveMonitoringView(QWidget):
 
         self._frame_slot = LatestFrameSlot()
         self._display_frames_rendered = 0
+        self.canvas.set_banners()
         self.canvas.set_placeholder("Đang mở nguồn camera…", "Đang khởi tạo MediaPipe & mô hình SVM đóng băng…", TOKENS.accent)
         self.start_btn.setText("Dừng giám sát")
         self.start_btn.setProperty("variant", "danger")
@@ -410,29 +437,31 @@ class LiveMonitoringView(QWidget):
         worker.status_changed.connect(self._on_status_changed)
         worker.error_occurred.connect(self._on_error)
         worker.session_finished.connect(self._on_finished)
+        worker.finished.connect(worker.deleteLater)
         self._worker = worker
         worker.start()
 
-    def stop_monitoring(self, wait_ms: int = 5000) -> None:
-        worker = self._worker
-        if worker is not None:
-            worker.request_stop()
-            if worker.isRunning():
-                worker.wait(wait_ms)
+    def stop_monitoring(self, wait_ms: int = 5000) -> bool:
+        return _stop_worker(self._worker, wait_ms)
 
     def request_recalibration(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             self._worker.request_recalibration()
 
     def _on_status_changed(self, code: str, msg: str) -> None:
-        self.session_status_changed.emit(code, msg)
+        if self.sender() is self._worker:
+            self.session_status_changed.emit(code, msg)
 
     def _on_error(self, message: str) -> None:
+        if self.sender() is not self._worker:
+            return
         self.canvas.set_placeholder("Lỗi mở camera / nguồn dữ liệu", message, TOKENS.danger_l3)
         self.eye_alert_badge.set_badge("Lỗi nguồn camera", "l3")
         self.session_status_changed.emit("ERROR", f"Lỗi nguồn: {message}")
 
     def _on_frame_available(self) -> None:
+        if self.sender() is not self._worker:
+            return
         pkt = self._frame_slot.pop()
         if pkt is None:
             return
@@ -533,6 +562,8 @@ class LiveMonitoringView(QWidget):
             self.tech_labels["perf"].setText(f"{pkt.inference_ms:.1f} ms | {pkt.inference_fps:.1f} FPS | Bỏ hiển thị: {pkt.display_frames_dropped}")
 
     def _on_finished(self, summary: SessionFinishedSummary) -> None:
+        if self.sender() is not self._worker:
+            return
         self._worker = None
         self.start_btn.setText("Bắt đầu giám sát")
         self.start_btn.setProperty("variant", "primary")
@@ -540,6 +571,13 @@ class LiveMonitoringView(QWidget):
         self.start_btn.style().polish(self.start_btn)
         self.cam_combo.setEnabled(True)
         self.recal_btn.setEnabled(False)
+        self.roi_widget.update_rois(None, None, "Trái: —", "Phải: —")
+        for label in self.tech_labels.values():
+            label.setText("—")
+        for card in (self.card_eye_state, self.card_head_ori, self.card_fps):
+            card.set_value("—")
+        self.eye_alert_badge.set_badge("Mắt: Chưa hoạt động", "muted")
+        self.head_alert_badge.set_badge("Hướng đầu: Chưa hoạt động", "muted")
         self.canvas.set_banners()
         if summary.ended_reason == "ERROR":
             self.canvas.set_placeholder("Lỗi nguồn camera/video", summary.error_message, TOKENS.danger_l3)
@@ -571,7 +609,7 @@ class VideoAnalysisView(QWidget):
         self,
         base_config: BaselineConfig,
         prefs: UIPreferences,
-        before_start_hook: Callable[[], None] | None = None,
+        before_start_hook: Callable[[], bool] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -590,24 +628,23 @@ class VideoAnalysisView(QWidget):
         root.setSpacing(10)
 
         # File & Controls bar
-        top_card = QFrame()
-        top_card.setProperty("card", True)
-        top_lay = QHBoxLayout(top_card)
-        top_lay.setContentsMargins(10, 8, 10, 8)
-        top_lay.setSpacing(8)
+        top_card = _ControlBar()
+        top_lay = top_card.left
 
         self.choose_btn = QPushButton("Chọn tệp video…")
         self.choose_btn.setIcon(make_vector_icon("video"))
         self.choose_btn.clicked.connect(self.choose_video_file)
 
         self.file_lbl = QLabel("Chưa chọn video")
+        self.file_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.file_lbl.setMinimumWidth(90)
         self.file_lbl.setProperty("transparent", True)
         self.file_lbl.setStyleSheet(f"color: {TOKENS.text_secondary}; background: transparent;")
 
         self.start_btn = QPushButton("Bắt đầu phân tích")
         self.start_btn.setProperty("variant", "primary")
         self.start_btn.setEnabled(False)
-        self.start_btn.clicked.connect(self.start_analysis)
+        self.start_btn.clicked.connect(lambda: self.start_analysis())
 
         self.pause_btn = QPushButton("Tạm dừng")
         self.pause_btn.setEnabled(False)
@@ -616,7 +653,7 @@ class VideoAnalysisView(QWidget):
         self.stop_btn = QPushButton("Dừng")
         self.stop_btn.setProperty("variant", "danger")
         self.stop_btn.setEnabled(False)
-        self.stop_btn.clicked.connect(self.stop_analysis)
+        self.stop_btn.clicked.connect(lambda: self.stop_analysis(wait_ms=0))
 
         self.pace_audio_chk = QCheckBox("Tốc độ thực + Âm thanh")
         self.pace_audio_chk.setChecked(False)
@@ -624,9 +661,12 @@ class VideoAnalysisView(QWidget):
 
         self.head_warn_chk = QCheckBox("Hướng đầu (R05)")
         self.head_warn_chk.setChecked(self._prefs.enable_head_distraction_warning)
+        self.head_warn_chk.toggled.connect(self._on_head_warn_toggled)
 
         top_lay.addWidget(self.choose_btn)
         top_lay.addWidget(self.file_lbl, stretch=1)
+        top_card.groups.setStretch(0, 1)
+        top_lay = top_card.right
         top_lay.addWidget(self.pace_audio_chk)
         top_lay.addWidget(self.head_warn_chk)
         top_lay.addWidget(self.start_btn)
@@ -703,8 +743,26 @@ class VideoAnalysisView(QWidget):
         self._prefs = prefs
         self.head_warn_chk.setChecked(prefs.enable_head_distraction_warning)
 
+    def _on_head_warn_toggled(self, enabled: bool) -> None:
+        if self._worker is not None:
+            self._worker.set_head_pose_warning_enabled(enabled)
+
+    def _reset_results(self) -> None:
+        self.canvas.set_banners()
+        self.progress_bar.setValue(0)
+        self.progress_lbl.setText("0 / 0 khung hình (00:00)")
+        self.m_eye.set_value("—")
+        self.m_head.set_value("—")
+        self.m_fps.set_value("—")
+        for card in (self.m_blinks, self.m_eye_ep, self.m_head_ep):
+            card.set_value("0")
+        self.summary_lbl.setText("Dùng timestamp của video. Không tự lưu ảnh khuôn mặt hoặc ROI.")
+
     def set_video_path(self, path: str | Path) -> None:
+        if self.is_running:
+            return
         p = Path(path)
+        self._reset_results()
         self._selected_path = p
         self.file_lbl.setText(p.name)
         self.file_lbl.setToolTip(str(p))
@@ -729,8 +787,8 @@ class VideoAnalysisView(QWidget):
     def start_analysis(self, max_frames: int | None = None) -> None:
         if self._selected_path is None or not self._selected_path.is_file() or self.is_running:
             return
-        if self._before_start_hook is not None:
-            self._before_start_hook()
+        if self._before_start_hook is not None and not self._before_start_hook():
+            return
 
         cfg = self._prefs.apply_to_runtime_config(self._base_config)
         pace = self.pace_audio_chk.isChecked()
@@ -739,7 +797,9 @@ class VideoAnalysisView(QWidget):
 
         self._paused = False
         self._frame_slot = LatestFrameSlot()
-        self.progress_bar.setValue(0)
+        self._reset_results()
+        self.canvas.set_placeholder("Đang mở video…", self._selected_path.name)
+        self.pace_audio_chk.setEnabled(False)
         self.choose_btn.setEnabled(False)
         self.start_btn.setEnabled(False)
         self.pause_btn.setEnabled(True)
@@ -762,11 +822,16 @@ class VideoAnalysisView(QWidget):
             parent=self,
         )
         worker.frame_available.connect(self._on_frame_available)
-        worker.status_changed.connect(self.session_status_changed.emit)
+        worker.status_changed.connect(self._on_status_changed)
         worker.error_occurred.connect(self._on_error)
         worker.session_finished.connect(self._on_finished)
+        worker.finished.connect(worker.deleteLater)
         self._worker = worker
         worker.start()
+
+    def _on_status_changed(self, code: str, message: str) -> None:
+        if self.sender() is self._worker:
+            self.session_status_changed.emit(code, message)
 
     def toggle_pause(self) -> None:
         if self._worker is None or not self._worker.isRunning():
@@ -776,13 +841,12 @@ class VideoAnalysisView(QWidget):
         self.pause_btn.setText("Tiếp tục" if self._paused else "Tạm dừng")
         self.state_badge.set_badge("Đã tạm dừng" if self._paused else "Đang xử lý video…", "amber" if self._paused else "accent")
 
-    def stop_analysis(self, wait_ms: int = 5000) -> None:
-        if self._worker is not None:
-            self._worker.request_stop()
-            if self._worker.isRunning():
-                self._worker.wait(wait_ms)
+    def stop_analysis(self, wait_ms: int = 5000) -> bool:
+        return _stop_worker(self._worker, wait_ms)
 
     def _on_frame_available(self) -> None:
+        if self.sender() is not self._worker:
+            return
         pkt = self._frame_slot.pop()
         if pkt is None:
             return
@@ -814,11 +878,16 @@ class VideoAnalysisView(QWidget):
         self.m_fps.set_value(f"{pkt.inference_fps:4.1f} FPS")
 
     def _on_error(self, message: str) -> None:
+        if self.sender() is not self._worker:
+            return
         self.canvas.set_placeholder("Lỗi đọc hoặc xử lý video", message, TOKENS.danger_l3)
         self.state_badge.set_badge("Lỗi video", "l3")
 
     def _on_finished(self, summary: SessionFinishedSummary) -> None:
+        if self.sender() is not self._worker:
+            return
         self._worker = None
+        self.pace_audio_chk.setEnabled(True)
         self.choose_btn.setEnabled(True)
         self.start_btn.setEnabled(self._selected_path is not None and self._selected_path.is_file())
         self.pause_btn.setEnabled(False)

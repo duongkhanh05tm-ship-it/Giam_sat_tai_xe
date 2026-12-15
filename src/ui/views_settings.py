@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import threading
+from typing import Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -40,7 +40,13 @@ class SettingsView(QWidget):
         super().__init__(parent)
         self._base_config = base_config
         self._prefs = prefs
+        self.session_active: Callable[[], bool] = lambda: False
+        self._preview: AlertSystem | None = None
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.timeout.connect(self.stop_preview)
         self._build_ui()
+        self.audio_chk.toggled.connect(self._audio_changed)
         self._load_into_controls(prefs)
 
     def _build_ui(self) -> None:
@@ -77,8 +83,8 @@ class SettingsView(QWidget):
         grid.addWidget(cam_lbl, 0, 0)
         self.cam_combo = QComboBox()
         self.cam_combo.addItem("Camera 0 (Mặc định)", 0)
-        self.cam_combo.addItem("Camera 1", 1)
-        self.cam_combo.addItem("Camera 2", 2)
+        for index in range(1, 17):
+            self.cam_combo.addItem(f"Camera {index}", index)
         grid.addWidget(self.cam_combo, 0, 1)
 
         vol_title = QLabel("Âm lượng cảnh báo (giới hạn an toàn <= 0.45):")
@@ -205,7 +211,11 @@ class SettingsView(QWidget):
 
     def save_preferences(self) -> None:
         prefs = self.collect_preferences()
-        prefs.save()
+        try:
+            prefs.save()
+        except OSError as exc:
+            self.save_badge.set_badge(f"Lỗi lưu cài đặt: {exc}", "l3")
+            return
         self._prefs = prefs
         self.save_badge.set_badge("Đã lưu cài đặt", "ok")
         self.preferences_changed.emit(prefs)
@@ -213,28 +223,43 @@ class SettingsView(QWidget):
     def reset_defaults(self) -> None:
         prefs = UIPreferences()
         self._load_into_controls(prefs)
-        prefs.save()
+        try:
+            prefs.save()
+        except OSError as exc:
+            self.save_badge.set_badge(f"Lỗi lưu cài đặt: {exc}", "l3")
+            return
         self._prefs = prefs
         self.save_badge.set_badge("Đã khôi phục mặc định", "accent")
         self.preferences_changed.emit(prefs)
 
     def _preview_sound(self, level: int) -> None:
+        if self.session_active():
+            self.aud_status.setText("Hãy dừng phiên đang chạy trước khi nghe thử.")
+            return
+        self.stop_preview()
         prefs = self.collect_preferences()
         if not prefs.enable_audio:
-            self.aud_status.setText("Âm thanh đang tắt trong cài đặt; hãy bật âm thanh để nghe thử.")
+            self.aud_status.setText("Bật âm thanh để nghe thử.")
             return
         cfg = prefs.apply_to_runtime_config(self._base_config)
-        self.aud_status.setText(f"Đang phát mẫu âm thanh (level={level})…")
+        preview = AlertSystem(enable_audio=True, config=cfg)
+        if not preview.worker_alive:
+            preview.close()
+            self.aud_status.setText("Không có thiết bị âm thanh khả dụng.")
+            return
+        self._preview = preview
+        self.aud_status.setText(f"Đang phát mẫu qua {preview.backend_name}…")
+        preview.trigger(level)
+        self._preview_timer.start(round(preview.pattern_specs[level].duration_sec * 1000) + 100)
 
-        def _play() -> None:
-            alerter = AlertSystem(enable_audio=True, config=cfg)
-            try:
-                if level in (1, 2, 3):
-                    alerter.preview_level(level, wait_playback=True)
-                else:
-                    alerter.trigger(level)
-                    alerter.flush_pending_audio()
-            finally:
-                alerter.close()
+    def _audio_changed(self, enabled: bool) -> None:
+        if not enabled:
+            self.stop_preview()
 
-        threading.Thread(target=_play, daemon=True, name="SettingsAudioPreview").start()
+    def stop_preview(self) -> None:
+        self._preview_timer.stop()
+        if self._preview is not None:
+            self._preview.close()
+            failed = self._preview.backend_error_count
+            self._preview = None
+            self.aud_status.setText("Lỗi phát âm thanh." if failed else "Đã dừng nghe thử.")

@@ -14,6 +14,7 @@ Upgrades for DMS-UI-01:
 from __future__ import annotations
 
 from collections import deque
+from contextlib import ExitStack
 from dataclasses import dataclass
 import logging
 import time
@@ -349,20 +350,22 @@ def run_baseline_monitor(
         )
         raise
     finally:
-        alerter.close()
-        if session_logger is not None:
-            session_logger.close()
-        if engine is not None:
-            engine.close()
-        if video is not None:
-            video.release()
-        if not headless:
-            try:
-                cv2.destroyAllWindows()
-            except Exception as exc:
-                logging.getLogger("giam_sat_tai_xe").warning("cv2.destroyAllWindows failed: %s", exc)
-        app_logger.info(
-            "Baseline monitor shut down cleanly (frames=%d).",
-            engine.frames_processed if engine is not None else 0,
-        )
-        close_runtime_logger(app_logger)
+        # Drain every resource even if a CSV flush or backend shutdown raises.
+        with ExitStack() as cleanup:
+            cleanup.callback(close_runtime_logger, app_logger)
+            if video is not None:
+                cleanup.callback(video.release)
+            if engine is not None:
+                cleanup.callback(engine.close)
+            if session_logger is not None:
+                cleanup.callback(session_logger.close)
+            cleanup.callback(alerter.close)
+            if not headless:
+                try:
+                    cv2.destroyAllWindows()
+                except cv2.error as exc:
+                    app_logger.warning("cv2.destroyAllWindows failed: %s", exc)
+            app_logger.info(
+                "Closing baseline monitor (frames=%d).",
+                engine.frames_processed if engine is not None else 0,
+            )

@@ -1,13 +1,7 @@
-"""Offscreen PySide6 Desktop Monitoring Dashboard performance & resource benchmark (DMS-UI-01).
+"""Desktop repaint benchmark on public Dev clips (no camera or audio).
 
-Measures (under QT_QPA_PLATFORM=offscreen, clearly tagged MEASURED):
-- 480p (Eyeblink8 Dev) & 720p (NITYMED Dev) public RGB videos (never Locked Test!)
-- Window sizes 1366x768 & 1920x1080
-- Basic mode vs Technical mode
-- Inference throughput FPS, Display FPS, Inference latency median/p95,
-  UI render cost median/p95, End-to-end latency median/p95,
-  UI event-loop responsiveness lag p95, Buffer max_size=1 & dropped display frames,
-  Peak RSS (MB), and 5-cycle Start/Stop/Restart leak stability check.
+Use QT_QPA_PLATFORM=offscreen (default) or windows. Read-to-repaint latency
+includes UI delivery, not physical display latency. Run run_ui_soak separately.
 """
 
 from __future__ import annotations
@@ -16,7 +10,6 @@ import gc
 import json
 import os
 from pathlib import Path
-import threading
 import time
 from typing import Any
 
@@ -24,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import psutil
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
 from src.config import BaselineConfig, DEFAULT_CONFIG_PATH
@@ -34,8 +27,8 @@ from src.ui.worker import LatestFrameSlot, MonitoringWorker, SessionFinishedSumm
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 VID_480P = PROJECT_ROOT / "data" / "external_rgb" / "eyeblink8" / "eyeblink8" / "1" / "26122013_223310_cam.avi"
-VID_720P = PROJECT_ROOT / "data" / "external_rgb" / "nitymed" / "DSM_Dataset-HDTV720" / "Microsleep" / "Female" / "HDTV720" / "P1043089_720.mp4"
-OUT_JSON = PROJECT_ROOT / "artifacts" / "evaluation" / "ui_runtime_benchmark.json"
+VID_720P = PROJECT_ROOT / "data" / "external_rgb" / "nitymed" / "DSM_Dataset-HDTV720" / "Microsleep" / "Female" / "HDTV720" / "P1042787_720.mp4"
+OUT_DIR = PROJECT_ROOT / "artifacts" / "evaluation"
 
 
 def _pct(values: list[float], p: float) -> float:
@@ -89,7 +82,10 @@ def _run_scenario(
     render_ms_samples: list[float] = []
     e2e_ms_samples: list[float] = []
     ui_tick_lags_ms: list[float] = []
-    peak_rss_mb = proc.memory_info().rss / (1024.0 * 1024.0)
+    rss_samples = []
+    thread_counts = []
+    errors = []
+    proc.cpu_percent()
     finished_holder: list[SessionFinishedSummary] = []
 
     loop = QEventLoop()
@@ -106,22 +102,27 @@ def _run_scenario(
     t_first_frame: list[float] = []
 
     def _on_frame() -> None:
-        nonlocal peak_rss_mb
+        if QThread.currentThread() != app.thread():
+            errors.append("Rendering off GUI thread")
+            worker.request_stop()
+            return
         pkt = slot.pop()
         if pkt is None:
             return
         if not t_first_frame:
             t_first_frame.append(time.perf_counter())
+            proc.cpu_percent()
+            ui_tick_lags_ms.clear()
         t0 = time.perf_counter()
         win.live_view.render_packet(pkt)
         win.live_view.canvas.repaint()
         r_ms = (time.perf_counter() - t0) * 1000.0
         inf_ms_samples.append(pkt.inference_ms)
         render_ms_samples.append(r_ms)
-        e2e_ms_samples.append(pkt.inference_ms + r_ms)
+        e2e_ms_samples.append((time.perf_counter() - pkt.capture_started) * 1000.0)
         rss = proc.memory_info().rss / (1024.0 * 1024.0)
-        if rss > peak_rss_mb:
-            peak_rss_mb = rss
+        rss_samples.append(rss)
+        thread_counts.append(proc.num_threads())
 
     def _on_done(summary: SessionFinishedSummary) -> None:
         finished_holder.append(summary)
@@ -138,12 +139,14 @@ def _run_scenario(
     t_wall0 = time.perf_counter()
     worker.start()
     loop.exec()
-    worker.wait(15000)
+    if not worker.wait(15000):
+        raise TimeoutError(name)
     t_end = time.perf_counter()
     t_wall = max(1e-6, t_end - t_wall0)
     cold_start_ms = round((t_first_frame[0] - t_wall0) * 1000.0, 1) if t_first_frame else 0.0
     t_steady = max(1e-6, t_end - t_first_frame[0]) if t_first_frame else t_wall
     timer.stop()
+    cpu = proc.cpu_percent()
 
     win.close()
     app.processEvents()
@@ -153,19 +156,21 @@ def _run_scenario(
     frames_inf = summary.frames_processed
     frames_disp = len(render_ms_samples)
 
+    if errors or frames_inf != max_frames or frames_disp + slot.display_frames_dropped != frames_inf:
+        raise AssertionError((errors, summary, frames_disp))
     return {
         "scenario": name,
         "video": video_path.name,
         "video_resolution": resolution_tag,
         "window_size": f"{win_size[0]}x{win_size[1]}",
         "ui_mode": "technical" if technical_mode else "basic",
-        "evidence_status": "MEASURED_OFFSCREEN_QT",
+        "evidence_status": "MEASURED_NATIVE_QT" if app.platformName() == "windows" else "MEASURED_OFFSCREEN_QT",
         "frames_inferred": frames_inf,
         "frames_displayed": frames_disp,
         "cold_start_ms": cold_start_ms,
         "steady_wall_sec": round(t_steady, 3),
-        "inference_throughput_fps": round(frames_inf / t_steady, 2),
-        "display_fps": round(frames_disp / t_steady, 2),
+        "inference_throughput_fps": round((frames_inf - 1) / t_steady, 2),
+        "display_fps": round((frames_disp - 1) / t_steady, 2),
         "inference_latency_median_ms": _pct(inf_ms_samples, 50),
         "inference_latency_p95_ms": _pct(inf_ms_samples, 95),
         "ui_render_cost_median_ms": _pct(render_ms_samples, 50),
@@ -174,75 +179,30 @@ def _run_scenario(
         "end_to_end_latency_p95_ms": _pct(e2e_ms_samples, 95),
         "ui_event_loop_lag_median_ms": _pct(ui_tick_lags_ms, 50),
         "ui_event_loop_lag_p95_ms": _pct(ui_tick_lags_ms, 95),
+        "end_to_end_latency_p99_ms": _pct(e2e_ms_samples, 99),
+        "displayed_over_33ms": sum(ms > 1000 / 30 for ms in e2e_ms_samples),
+        "ui_render_cost_p99_ms": _pct(render_ms_samples, 99),
+        "ui_event_loop_lag_p99_ms": _pct(ui_tick_lags_ms, 99),
+        "cpu_pct_process": cpu,
+        "peak_threads": max(thread_counts),
+        "steady_rss_mib": _pct(rss_samples[len(rss_samples)//2:], 50),
         "buffer_max_size": slot.max_size,
         "display_frames_dropped": slot.display_frames_dropped,
-        "peak_rss_mb": round(peak_rss_mb, 2),
+        "peak_rss_mib": round(max(rss_samples), 2),
         "ended_reason": summary.ended_reason,
-    }
-
-
-def _run_multicycle_leak_check(app: QApplication, video_path: Path, cycles: int = 5) -> dict[str, Any]:
-    proc = psutil.Process(os.getpid())
-    config = BaselineConfig.load(DEFAULT_CONFIG_PATH)
-    config.enable_audio = False
-
-    gc.collect()
-    baseline_rss = round(proc.memory_info().rss / (1024.0 * 1024.0), 2)
-    baseline_os_threads = proc.num_threads()
-    cycle_rows: list[dict[str, Any]] = []
-
-    for c in range(1, cycles + 1):
-        slot = LatestFrameSlot()
-        w = MonitoringWorker(
-            source=str(video_path),
-            config=config,
-            mode="hybrid",
-            compare_mode=True,
-            run_calibration=True,
-            enable_log=False,
-            show_overlay=True,
-            technical_mode=True,
-            max_frames=35,
-            frame_slot=slot,
-        )
-        w.start()
-        assert w.wait(20000), f"Cycle {c} did not stop cooperatively"
-        app.processEvents()
-        del w
-        del slot
-        gc.collect()
-        rss = round(proc.memory_info().rss / (1024.0 * 1024.0), 2)
-        cycle_rows.append({
-            "cycle": c,
-            "rss_mb_after": rss,
-            "os_threads_after": proc.num_threads(),
-        })
-
-    delta_c1_to_c5 = round(cycle_rows[-1]["rss_mb_after"] - cycle_rows[0]["rss_mb_after"], 2)
-    leaked_os = max(0, cycle_rows[-1]["os_threads_after"] - cycle_rows[0]["os_threads_after"])
-    return {
-        "evidence_status": "MEASURED_OFFSCREEN_QT",
-        "video": video_path.name,
-        "cycles": cycles,
-        "frames_per_cycle": 35,
-        "baseline_rss_mb": baseline_rss,
-        "baseline_os_threads": baseline_os_threads,
-        "per_cycle": cycle_rows,
-        "rss_delta_cycle1_to_last_mb": delta_c1_to_c5,
-        "cycle1_os_threads": cycle_rows[0]["os_threads_after"],
-        "final_os_threads": cycle_rows[-1]["os_threads_after"],
-        "leaked_os_threads_cycle1_to_last": leaked_os,
     }
 
 
 def main() -> int:
     app = QApplication.instance() or QApplication(["run_ui_benchmark"])
+    if app.platformName() not in ("windows", "offscreen"):
+        raise RuntimeError(f"Unsupported platform: {app.platformName()}")
+    app.setQuitOnLastWindowClosed(False)
     scenarios = [
-        ("480p_1366x768_basic", VID_480P, "640x480", (1366, 768), False),
-        ("480p_1366x768_technical", VID_480P, "640x480", (1366, 768), True),
-        ("720p_1366x768_basic", VID_720P, "1280x720", (1366, 768), False),
-        ("720p_1366x768_technical", VID_720P, "1280x720", (1366, 768), True),
-        ("720p_1920x1080_technical", VID_720P, "1280x720", (1920, 1080), True),
+        (f"{height}p_{w}x{h}_{mode}", video, f"{width}x{height}", (w, h), mode == "technical")
+        for video, width, height in ((VID_480P, 640, 480), (VID_720P, 1280, 720))
+        for w, h in ((1366, 768), (1920, 1080))
+        for mode in ("basic", "technical")
     ]
     results = []
     for name, vid, res_tag, wsz, tech in scenarios:
@@ -261,29 +221,16 @@ def main() -> int:
             f"  -> inf={row['inference_throughput_fps']} FPS | disp={row['display_fps']} FPS | "
             f"e2e_med={row['end_to_end_latency_median_ms']}ms p95={row['end_to_end_latency_p95_ms']}ms | "
             f"render_med={row['ui_render_cost_median_ms']}ms | ui_lag_p95={row['ui_event_loop_lag_p95_ms']}ms | "
-            f"rss={row['peak_rss_mb']}MB | dropped={row['display_frames_dropped']}"
+            f"rss={row['peak_rss_mib']}MiB | dropped={row['display_frames_dropped']}"
         )
 
-    print("[Benchmark] Running 5-cycle Start/Stop/Restart leak check ...")
-    leak = _run_multicycle_leak_check(app, VID_720P, cycles=5)  # type: ignore[arg-type]
-    print(
-        f"  -> delta(C1->C5)={leak['rss_delta_cycle1_to_last_mb']} MB | "
-        f"os_threads={leak['cycle1_os_threads']}->{leak['final_os_threads']} (leaked={leak['leaked_os_threads_cycle1_to_last']})"
-    )
-
-    payload = {
-        "benchmark_scope": "DMS-UI-01 PySide6 Desktop Monitoring Dashboard (QT_QPA_PLATFORM=offscreen)",
-        "caveat": (
-            "Measured using Qt offscreen platform plugin on public Dev RGB videos (Eyeblink8 Dev 480p & "
-            "NITYMED Dev 720p). Real Windows DWM/GPU compositing, physical webcam latency, and physical "
-            "speaker playback are NOT_VERIFIED until Owner UAT."
-        ),
-        "scenarios": results,
-        "multicycle_leak_check": leak,
-    }
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"[OK] Saved benchmark artifact -> {OUT_JSON}")
+    output = OUT_DIR / f"handover_{app.platformName()}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"platform": app.platformName(), "device_pixel_ratio": app.devicePixelRatio(),
+               "latency": "read start to synchronous canvas repaint, displayed frames only",
+               "scenarios": results}
+    output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"[OK] Saved benchmark artifact -> {output}")
     return 0
 
 

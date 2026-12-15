@@ -137,31 +137,28 @@ class VideoCanvasWidget(QWidget):
             p.setPen(QColor(TOKENS.text_primary))
             f_title = QFont(TOKENS.font_ui, 13, QFont.Weight.DemiBold)
             p.setFont(f_title)
-            p.drawText(rect.adjusted(24, -18, -24, 0), Qt.AlignmentFlag.AlignCenter, self._placeholder_title)
+            title = p.fontMetrics().elidedText(self._placeholder_title, Qt.TextElideMode.ElideMiddle, rect.width() - 48)
+            p.drawText(rect.adjusted(24, -18, -24, 0), Qt.AlignmentFlag.AlignCenter, title)
             if self._placeholder_sub:
                 p.setPen(QColor(TOKENS.text_muted))
                 p.setFont(QFont(TOKENS.font_ui, 10))
                 p.drawText(rect.adjusted(28, 28, -28, 0), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self._placeholder_sub)
 
-        # Compact non-obtrusive top calibration / guidance pill
-        if self._top_banner_text:
-            bar = QRect(12, 10, max(120, rect.width() - 24), 30)
-            bg = QColor(self._top_banner_color)
-            bg.setAlpha(220)
-            p.fillRect(bar, bg)
-            p.setPen(QColor("#FFFFFF"))
-            p.setFont(QFont(TOKENS.font_ui, 10, QFont.Weight.DemiBold))
-            p.drawText(bar.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._top_banner_text)
-
-        # Compact bottom alert strip (never covers full camera preview)
-        if self._bottom_banner_text and self._bottom_banner_bg:
-            bar = QRect(12, max(10, rect.height() - 44), max(120, rect.width() - 24), 34)
-            bg = QColor(self._bottom_banner_bg)
-            bg.setAlpha(232)
-            p.fillRect(bar, bg)
-            p.setPen(QColor(self._bottom_banner_fg))
-            p.setFont(QFont(TOKENS.font_ui, 10, QFont.Weight.Bold))
-            p.drawText(bar.adjusted(12, 0, -12, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._bottom_banner_text)
+        # Opaque backing keeps contrast independent of the camera image.
+        flags = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap
+        for top, text, bg, fg in (
+            (True, self._top_banner_text, self._top_banner_color, "#FFFFFF"),
+            (False, self._bottom_banner_text, self._bottom_banner_bg, self._bottom_banner_fg),
+        ):
+            if not text or not bg:
+                continue
+            p.setFont(QFont(TOKENS.font_ui, 10, QFont.Weight.DemiBold if top else QFont.Weight.Bold))
+            bounds = p.fontMetrics().boundingRect(rect.adjusted(24, 0, -24, 0), flags, text)
+            height = max(30 if top else 34, bounds.height() + 10)
+            bar = QRect(12, 10 if top else rect.height() - height - 10, rect.width() - 24, height)
+            p.fillRect(bar, QColor(bg))
+            p.setPen(QColor(fg))
+            p.drawText(bar.adjusted(12, 0, -12, 0), flags, text)
 
         # Crisp semantic frame border
         p.setPen(QPen(QColor(self._state_color), 2))

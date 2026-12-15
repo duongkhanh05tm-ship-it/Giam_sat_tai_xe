@@ -518,17 +518,11 @@ class AlertSystem:
                 and alert_priority_rank(clamped_level) < alert_priority_rank(self._last_alert_level)
             )
             in_cooldown = (now - self._last_alert_time) < repeat_sec
-            if in_cooldown and not is_escalation:
-                if source_switched_down:
-                    # e.g. Eye alert recovered while Head distraction remains active: update active level
-                    self.current_level = clamped_level
-                    self._last_alert_level = clamped_level
-                else:
-                    self.current_level = (
-                        clamped_level
-                        if alert_priority_rank(clamped_level) >= alert_priority_rank(self.current_level)
-                        else self.current_level
-                    )
+            # Recovery must invalidate the previous eye sound even during its cooldown.
+            returning_to_head = source_switched_down and clamped_level == HEAD_DISTRACTION_AUDIO_KEY
+            if in_cooldown and not (is_escalation or returning_to_head):
+                self.current_level = clamped_level
+                self._last_alert_level = clamped_level
                 return False
 
             self._last_alert_time = now
@@ -556,6 +550,7 @@ class AlertSystem:
                 need_stop = True
             self._generation += 1
             self._pending_job = None
+            self._last_alert_time = -1e9
             self.current_level = 0
             self._last_alert_level = 0
             self._active_playback = False
@@ -618,6 +613,7 @@ class AlertSystem:
             self._closed = True
             self._generation += 1
             self._pending_job = None
+            self._last_alert_time = -1e9
             self.current_level = 0
             self._last_alert_level = 0
             self._active_playback = False

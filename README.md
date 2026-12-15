@@ -2,11 +2,14 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-UI-01`, nhánh `dms-ui-01`, checkpoint `DMS_UI_01_READY_FOR_REVIEW`):**
-> - **Ứng dụng Desktop Giám sát Tài xế PySide6 (`src/monitoring_engine.py`, `src/ui/*`, `run.bat`):**
->   - Giao diện desktop dark-mode hiện đại tiếng Việt (`PySide6 6.12.1`, không cần cài thêm framework web) với **5 màn hình**: *(1) Giám sát trực tiếp* (mặc định **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2`, chuyển linh hoạt **Cơ bản ↔ Kỹ thuật** kèm 2 vùng ảnh mắt giải phẫu trên 1 pipeline duy nhất), *(2) Phân tích video cục bộ*, *(3) Lịch sử phiên* (đọc bất đồng bộ `logs/session_*.csv`), *(4) Thống kê & Biểu đồ* (Matplotlib nhúng, không tạo số liệu Accuracy/F1 giả trên phiên không nhãn), *(5) Cài đặt & Thông số khoa học đóng băng (chỉ đọc)*.
->   - **Single Canonical Owner:** Trích xuất `MonitoringEngine` dùng chung cho cả PySide6 và CLI OpenCV (`src/pipeline.py`), xác minh khớp 100% theo từng khung hình (`180/180 frames`) với pipeline đóng băng; bộ đệm hiển thị giới hạn `LatestFrameSlot(max_size=1)` không bỏ khung suy luận; dừng worker hợp tác không dùng `QThread.terminate()`.
->   - **Hiệu năng đo được (`QT_QPA_PLATFORM=offscreen`, `artifacts/evaluation/ui_runtime_benchmark.json`):** `41.05–45.89 FPS` (480p `1366×768`), `36.49–37.70 FPS` (720p `1366×768`), `33.99 FPS` (720p `1920×1080` Kỹ thuật, `e2e med 32.62ms`, `render med 7.42ms`, `ui_lag p95 6.24ms`, `dropped=0`), kiểm tra 5 chu kỳ Bắt đầu/Dừng: `delta RSS = +0.11 MB`, `0` OS thread leak (`39 -> 39`). Lưu ý: webcam trực tiếp, loa vật lý và GPU compositing Windows giữ trạng thái `NOT_VERIFIED` đến khi Owner nghiệm thu trực tiếp.
+**DMS-HANDOVER-QA-01** · Nhánh `dms-handover-qa-01` · [Báo cáo kiểm thử và phạm vi đã xác minh](docs/evaluation/HANDOVER_QA_01.md) · [Ảnh chụp PySide6](artifacts/ui_screenshots/handover/)
+
+**`DMS_HANDOVER_QA_01_READY_FOR_REVIEW`** · Hồi quy đạt 152/152, SHA-256 khớp 13/13, CLI và Desktop khớp 88.861 khung trên 30 video Dev và 6 video minh họa. Có 12/16 cấu hình đạt 30 FPS. Bốn cấu hình 720p còn lại đạt 27,43–29,69 FPS. Xem [benchmark Windows](artifacts/evaluation/handover_windows.json) và [offscreen](artifacts/evaluation/handover_offscreen.json).
+
+`run.bat` mở trực tiếp ứng dụng desktop. Cả hai màn hình giám sát dùng **Hybrid H3a + C1** và ước lượng hướng đầu Method A. CLI mặc định dùng EAR. Hai đường chạy chia sẻ `MonitoringEngine`. Bộ đệm hiển thị giữ một khung mới nhất, còn video ngoại tuyến được suy luận tuần tự theo thời gian nguồn.
+
+**R05** chỉ bật cảnh báo lệch hướng đầu kéo dài theo cấu hình thử nghiệm P2. Mặc định cảnh báo này tắt. Góc đầu mô tả tư thế so với hướng trung tính, không đo hướng nhìn của mắt hoặc mức tập trung nhận thức. Webcam và loa vật lý còn chờ Owner kiểm tra tại bàn an toàn.
+
 > - **Pipeline Nhận diện Mắt & Hướng đầu Đóng băng (bảo toàn 13/13 SHA-256 checksums, `0` thay đổi thuật toán):**
 >   - `Hybrid H3a + C1` (`DMS-EVAL-01`, `424d45a`): `Eyeblink8 Locked Test` (`Macro F1 Pen = 0.8448`, `OPEN FPR = 2.08%`, `Blink F1 = 0.9231`, `FA = 3`), `NITYMED+FL3D Held-out Test` (`Macro F1 Pen = 0.9431`, `Prolonged Rec = 64/70 = 91.4%`, `Confirmed OPEN FA = 5`), `MRL Locked IR Test` (`Acc = 85.03%`, `Macro F1 = 0.8500`, `ROC-AUC = 0.9334`).
 >   - `Head Pose Method A + P2 + AlertArbitrator` (`DMS-POSE-01`, `96a5f98`): `AFLW2000-3D` `Mean MAE = 3.08° (Dev) / 3.26° (Test)` trong `±35°` (cảnh báo hướng đầu mặc định tắt theo R05, bật opt-in trong giao diện hoặc `--head-pose`).
@@ -30,11 +33,13 @@ Nhấp đúp **`run.bat`** tại thư mục gốc dự án (hoặc chạy `.\.ve
 
 | Màn hình | Chức năng chính |
 |---|---|
-| **1. Giám sát trực tiếp** | Mặc định chạy **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2` (1 camera, 1 pipeline); chọn camera, **Bắt đầu/Dừng**, **Hiệu chuẩn lại (`C`)**, bật/tắt **Âm thanh**, **Overlay**, **Hướng đầu (R05, mặc định tắt)**, **Chế độ kỹ thuật** (hiện 2 vùng ảnh mắt giải phẫu, EAR/SVM margin/Hybrid/Y-P-R), **Toàn màn hình (`F11`/`Esc`)**. |
+| **1. Giám sát trực tiếp** | Mặc định chạy **`Hybrid H3a + C1`** + Hướng đầu `Method A / P2` (1 camera, 1 pipeline); chọn camera, **Bắt đầu/Dừng**, **Hiệu chuẩn lại (`C`)**, bật/tắt **Âm thanh**, **Overlay**, **Cảnh báo hướng đầu (R05, mặc định tắt)**, **Chế độ kỹ thuật** (hiện 2 vùng ảnh mắt giải phẫu, EAR/SVM margin/Hybrid/Y-P-R), **Toàn màn hình (`F11`/`Esc`)**. |
 | **2. Phân tích video** | Chọn tệp video cục bộ (hỗ trợ khoảng trắng & Unicode), tiến trình theo timestamp gốc của video (không bỏ khung suy luận), Tạm dừng/Tiếp tục/Dừng, tùy chọn phát theo tốc độ thực + âm thanh (mặc định tắt). |
 | **3. Lịch sử phiên** | Đọc bất đồng bộ nhật ký `logs/session_*.csv`, bảng tóm tắt, khung chi tiết phiên, mở thư mục `logs/`, xuất báo cáo tóm tắt `.txt`. |
 | **4. Thống kê** | Biểu đồ Matplotlib tối (phân bố mẫu cảnh báo L1/L2/L3/Hướng đầu, chuỗi thời gian EAR, chuỗi thời gian Yaw/Pitch); có lưu ý khoa học không tính Accuracy/F1 trên phiên không có nhãn. |
 | **5. Cài đặt** | Tùy chỉnh an toàn lưu tại `configs/ui_preferences.json` (camera mặc định, âm lượng giới hạn `<= 0.45`, R05 opt-in), nghe thử âm thanh chuẩn (Cấp 1/2/3 & Hướng đầu), xem thông số thuật toán đóng băng (chỉ đọc) & cam kết quyền riêng tư cục bộ 100%. |
+
+`configs/ui_preferences.json` lưu tùy chọn cục bộ của người dùng. Ứng dụng kiểm tra kiểu và giới hạn giá trị trước khi áp dụng vào bản sao cấu hình. Ba tệp `baseline_config.json`, `eye_recognition_freeze.json` và `head_pose_freeze.json` thuộc cấu hình đóng băng, chỉ đọc từ giao diện.
 
 > **Lưu ý cho nhà phát triển:** Toàn bộ CLI thực nghiệm (`main.py --mode ear|svm|hybrid ...`, `--test-audio`, `--headless`) vẫn được giữ nguyên vẹn và chia sẻ cùng động cơ suy luận `src/monitoring_engine.py`.
 
@@ -67,11 +72,11 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 # Chế độ SVM thời gian thực (mô hình đóng băng HOG + LinearSVC)
 .\.venv\Scripts\python.exe main.py --source 0 --mode svm
 
-# Chế độ Hybrid EAR + Frozen SVM (DMS-HYBRID-01, thử nghiệm qua CLI; run.bat chưa đổi mặc định)
+# Chế độ Hybrid mặc định trên desktop, bật tường minh ở CLI
 .\.venv\Scripts\python.exe main.py --source 0 --mode hybrid --calibrate --debug-roi
 
 # Chế độ Hybrid kèm giám sát & cảnh báo hướng đầu (DMS-POSE-01, thử nghiệm trên video công khai)
-.\.venv\Scripts\python.exe main.py --source "data\external_rgb\nitymed\DSM_Dataset-HDTV720\Microsleep\Female\HDTV720\P1043089_720.mp4" --mode hybrid --calibrate --debug-roi --head-pose --no-audio
+.\.venv\Scripts\python.exe main.py --source "data\external_rgb\nitymed\DSM_Dataset-HDTV720\Microsleep\Female\HDTV720\P1042787_720.mp4" --mode hybrid --calibrate --debug-roi --head-pose --no-audio
 
 # Chế độ so sánh EAR vs SVM (ghi log cả 2; EAR điều khiển cảnh báo)
 .\.venv\Scripts\python.exe main.py --source 0 --mode ear --calibrate --compare
@@ -108,7 +113,9 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.analyze_session
 ```
 
-### 3. Quy trình Dữ liệu & Huấn luyện mô hình (Chỉ chạy qua CLI)
+### 3. Quy trình nghiên cứu đã thực hiện
+
+Các lệnh ở mục này mô tả lịch sử tái lập trên môi trường nghiên cứu riêng. Không chạy lại huấn luyện hoặc đánh giá Locked trên bản đã đóng băng. Xem [kết quả đã lưu](docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md). Để kiểm tra bản hiện tại, dùng mục 4.
 
 ```powershell
 # DMS-ML-01: Chuẩn bị & kiểm định MRL Eye Dataset
@@ -133,18 +140,22 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.evaluation.run_supplementary_robustness --out artifacts/evaluation/supplementary_robustness_dev.json
 # DMS-HYBRID-03: Benchmark ứng viên hiệu chuẩn bền vững C0..C3 cùng H3a đóng băng trên toàn bộ 30 video Dev
 .\.venv\Scripts\python.exe -m src.evaluation.run_calibration_dev_experiments --out artifacts/evaluation/calibration_dev_experiments.json
-# DMS-EVAL-01: Đánh giá Độc lập Cuối cùng trên 2 Locked RGB Tests + Benchmark Runtime + Biểu đồ
-.\.venv\Scripts\python.exe -m src.evaluation.run_locked_rgb_evaluation --out artifacts/evaluation/locked_rgb_evaluation.json
-.\.venv\Scripts\python.exe -m src.evaluation.run_runtime_verification --out artifacts/evaluation/runtime_benchmark.json
-.\.venv\Scripts\python.exe -m src.evaluation.generate_eval_charts
 # DMS-POSE-01: Benchmark sai số góc đầu AFLW2000-3D (Method A vs B) & khảo sát ổn định 30 video Dev
 .\.venv\Scripts\python.exe -m src.evaluation.run_head_pose_dev_evaluation --out artifacts/evaluation/head_pose_evaluation.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (128 tests)
+### 4. Kiểm thử hồi quy và kiểm chứng video Dev
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Các lệnh dưới đây ghi lại cách tái lập trong bản sao riêng vì chúng ghi đè `artifacts/evaluation/handover_*.json`. Chạy từng phép đo riêng khi máy rảnh. Lệnh đối chiếu dùng video Dev trong `data/external_rgb/` và báo cáo riêng sáu video minh họa Simuletic. Benchmark mặc định dùng Qt offscreen. Để đo trên Windows, đặt `$env:QT_QPA_PLATFORM = "windows"` trong phiên PowerShell riêng trước khi gọi benchmark.
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluation.run_handover_parity
+.\.venv\Scripts\python.exe -m src.evaluation.run_ui_benchmark
+.\.venv\Scripts\python.exe -m src.evaluation.run_ui_soak --minutes 30
 ```
 
 ---
@@ -164,7 +175,7 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/head_pose.py` & `configs/head_pose_freeze.json`: Ước lượng hướng đầu Method A (`transform_matrix`), hiệu chuẩn tư thế trung tính độc lập (`HeadPoseCalibrator`), phát hiện mất tập trung theo thời gian (`HeadDistractionAnalyzer`), và phân xử ưu tiên cảnh báo thống nhất (`AlertArbitrator`).
 - `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `run_calibration_dev_experiments.py`, `run_locked_rgb_evaluation.py`, `run_runtime_verification.py`, `run_head_pose_dev_evaluation.py`, `generate_eval_charts.py`, `rgb_eval.py` & `rgb_annotator.py`.
 - `configs/eye_recognition_freeze.json`, `docs/evaluation/FINAL_EYE_RECOGNITION_EVALUATION.md` & `docs/evaluation/HEAD_POSE_EVALUATION.md`: Bản đặc tả đóng băng và báo cáo đánh giá độc lập cuối cùng kèm 5 biểu đồ (`artifacts/evaluation/charts/`).
-- `tests/`: **119 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 + `9` DMS-HYBRID-01 + `4` DMS-HYBRID-02 + `6` DMS-HYBRID-03 + `3` DMS-EVAL-01 + `9` DMS-POSE-01 head pose, distraction, arbitration & frozen eye parity).
+- `tests/` gồm 128 test nền và 24 test tiếp quản trong `test_handover_qa.py` (152 test).
 
 ---
 
@@ -172,9 +183,9 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 
 - **Thiếu `.venv`:** Chạy `setup.bat` để tạo môi trường ảo và kiểm tra thư viện.
 - **Thiếu `models/face_landmarker.task`:** Chạy `.\.venv\Scripts\python.exe -m src.model_downloader`.
-- **Thiếu `models/eye_state_svm.joblib`:** Chế độ giám sát mặc định (EAR + SVM) trong `run.bat` yêu cầu cả hai model; nhà phát triển vẫn có thể chạy chế độ EAR thuần qua CLI (`main.py --source 0 --mode ear --calibrate`) hoặc tái lập model SVM bằng `src.ml.train_svm`.
+- **Thiếu `models/eye_state_svm.joblib`** — Khôi phục đúng bản SVM đóng băng và kiểm tra SHA-256 theo `configs/eye_recognition_freeze.json`. Chế độ Hybrid trong `run.bat` yêu cầu cả hai model. Có thể chạy EAR thuần qua CLI (`main.py --source 0 --mode ear --calibrate`).
 - **Không mở được webcam / hình đen:** Đảm bảo không có ứng dụng khác chiếm webcam và kiểm tra nắp che camera; HUD sẽ báo rõ *"Không có hình ảnh camera"* thay vì đếm nhầm thời gian nhắm mắt.
-- **Không nghe thấy âm thanh:** Kiểm tra loa Windows và chạy mục `[3]` trong `run.bat` (`--test-audio 1|2|3`). Nếu máy không có thiết bị âm thanh, hệ thống tự chuyển sang chế độ cảnh báo hình ảnh (`visual_only`) mà không bị lỗi dừng chương trình.
+- **Không nghe thấy âm thanh** — Dừng giám sát, mở **Cài đặt**, bật âm thanh và nghe thử từng cấp. Kiểm tra thiết bị đầu ra của Windows. Có thể kiểm tra riêng qua CLI bằng `main.py --test-audio 1` (hoặc 2, 3).
 
 ---
 

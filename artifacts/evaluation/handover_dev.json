@@ -1,0 +1,1874 @@
+{
+  "seconds": 3521.03,
+  "videos": [
+    {
+      "id": "eb8_s1_vid1",
+      "metadata_count": 15833,
+      "frames": 15784,
+      "mismatches": 0,
+      "decoder_count": 15784,
+      "gt_blinks": 38,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 15010,
+        "CLOSED/CLOSED": 104,
+        "CLOSED/UNKNOWN": 5,
+        "CLOSED/OPEN": 6,
+        "OPEN/CLOSED": 128,
+        "OPEN/UNKNOWN": 164
+      },
+      "runtime": {
+        "TRACKING_OK": 15784,
+        "CALIBRATING": 94,
+        "L0": 15741,
+        "source_NONE": 15741,
+        "FORWARD": 15587,
+        "HEAD_LEFT": 21,
+        "HEAD_UP": 82,
+        "L1": 43,
+        "source_EYE": 43,
+        "simultaneous": 33,
+        "alert_to_open": 1
+      },
+      "blinks": 40,
+      "eye_episodes": 1,
+      "head_episodes": 1,
+      "last_sec": 527.735,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "eb8_s1_vid2",
+      "metadata_count": 11231,
+      "frames": 11182,
+      "mismatches": 0,
+      "decoder_count": 11182,
+      "gt_blinks": 88,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 9952,
+        "CLOSED/CLOSED": 633,
+        "CLOSED/OPEN": 2,
+        "OPEN/UNKNOWN": 16,
+        "OPEN/CLOSED": 37
+      },
+      "runtime": {
+        "TRACKING_LOST": 59,
+        "CALIBRATING": 153,
+        "L0": 11182,
+        "source_NONE": 11182,
+        "TRACKING_OK": 11123,
+        "reacquired": 1,
+        "FORWARD": 11029
+      },
+      "blinks": 70,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 374.335,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "eb8_s2_vid3",
+      "metadata_count": 9265,
+      "frames": 9216,
+      "mismatches": 0,
+      "decoder_count": 9216,
+      "gt_blinks": 65,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 8553,
+        "CLOSED/CLOSED": 151,
+        "OPEN/CLOSED": 56,
+        "OPEN/UNKNOWN": 40,
+        "CLOSED/UNKNOWN": 2,
+        "CLOSED/OPEN": 13
+      },
+      "runtime": {
+        "TRACKING_OK": 9215,
+        "CALIBRATING": 94,
+        "L0": 9216,
+        "source_NONE": 9216,
+        "FORWARD": 9052,
+        "HEAD_UP": 11,
+        "HEAD_LEFT": 58,
+        "TRACKING_LOST": 1,
+        "UNKNOWN": 1,
+        "reacquired": 1
+      },
+      "blinks": 57,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 308.802,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "eb8_s2_vid4",
+      "metadata_count": 5454,
+      "frames": 5405,
+      "mismatches": 0,
+      "decoder_count": 5405,
+      "gt_blinks": 31,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 4929,
+        "CLOSED/CLOSED": 112,
+        "OPEN/CLOSED": 7,
+        "OPEN/UNKNOWN": 5,
+        "CLOSED/UNKNOWN": 2,
+        "CLOSED/OPEN": 3
+      },
+      "runtime": {
+        "TRACKING_LOST": 45,
+        "CALIBRATING": 137,
+        "L0": 5405,
+        "source_NONE": 5405,
+        "TRACKING_OK": 5360,
+        "reacquired": 2,
+        "FORWARD": 5268
+      },
+      "blinks": 27,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 181.769,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "tf_s1_talking",
+      "metadata_count": 5000,
+      "frames": 5000,
+      "mismatches": 0,
+      "gt_blinks": 61,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 4396,
+        "CLOSED/CLOSED": 153,
+        "OPEN/CLOSED": 57
+      },
+      "runtime": {
+        "TRACKING_OK": 5000,
+        "CALIBRATING": 94,
+        "L0": 4984,
+        "source_NONE": 4984,
+        "FORWARD": 4906,
+        "L1": 16,
+        "source_EYE": 16,
+        "alert_to_open": 1
+      },
+      "blinks": 57,
+      "eye_episodes": 1,
+      "head_episodes": 0,
+      "last_sec": 166.633,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s01_2751",
+      "metadata_count": 3215,
+      "frames": 3215,
+      "mismatches": 0,
+      "gt_prolonged": 4,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 2516,
+        "OPEN/CLOSED": 164,
+        "OPEN/UNKNOWN": 32,
+        "CLOSED/CLOSED": 245,
+        "CLOSED/OPEN": 23,
+        "CLOSED/UNKNOWN": 1
+      },
+      "runtime": {
+        "TRACKING_OK": 3215,
+        "CALIBRATING": 79,
+        "L0": 3092,
+        "source_NONE": 3065,
+        "FORWARD": 2059,
+        "HEAD_LEFT": 832,
+        "HEAD_UP": 70,
+        "L1": 123,
+        "source_EYE": 123,
+        "HEAD_DOWN": 117,
+        "alert_to_open": 9,
+        "simultaneous": 28,
+        "source_HEAD": 27,
+        "HEAD_RIGHT": 58
+      },
+      "blinks": 56,
+      "eye_episodes": 5,
+      "head_episodes": 4,
+      "last_sec": 128.56,
+      "c1": true,
+      "head_cal": "UNRELIABLE"
+    },
+    {
+      "id": "nit_s02_2756",
+      "metadata_count": 3100,
+      "frames": 3100,
+      "mismatches": 0,
+      "gt_prolonged": 3,
+      "gt_yawns": 2,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 1798,
+        "OPEN/CLOSED": 161,
+        "OPEN/UNKNOWN": 118,
+        "CLOSED/CLOSED": 272,
+        "CLOSED/UNKNOWN": 21,
+        "CLOSED/OPEN": 6
+      },
+      "runtime": {
+        "TRACKING_OK": 3019,
+        "CALIBRATING": 79,
+        "L0": 2929,
+        "source_NONE": 2906,
+        "FORWARD": 2503,
+        "HEAD_LEFT": 250,
+        "TRACKING_LOST": 81,
+        "UNKNOWN": 81,
+        "HEAD_UP": 87,
+        "reacquired": 8,
+        "HEAD_RIGHT": 80,
+        "L1": 148,
+        "source_EYE": 171,
+        "alert_to_open": 8,
+        "source_HEAD": 23,
+        "L2": 23,
+        "simultaneous": 53,
+        "HEAD_TILT": 20
+      },
+      "blinks": 54,
+      "eye_episodes": 9,
+      "head_episodes": 4,
+      "last_sec": 123.96,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s03_2757",
+      "metadata_count": 3650,
+      "frames": 3650,
+      "mismatches": 0,
+      "gt_prolonged": 2,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "CLOSED/CLOSED": 227,
+        "OPEN/OPEN": 3000,
+        "OPEN/CLOSED": 15,
+        "CLOSED/OPEN": 60,
+        "OPEN/UNKNOWN": 35,
+        "CLOSED/UNKNOWN": 1
+      },
+      "runtime": {
+        "TRACKING_OK": 3638,
+        "CALIBRATING": 79,
+        "L0": 3647,
+        "source_NONE": 3647,
+        "FORWARD": 3212,
+        "HEAD_LEFT": 165,
+        "HEAD_RIGHT": 114,
+        "HEAD_DOWN": 68,
+        "L1": 3,
+        "source_EYE": 3,
+        "alert_to_open": 1,
+        "TRACKING_LOST": 12,
+        "UNKNOWN": 12,
+        "reacquired": 1
+      },
+      "blinks": 49,
+      "eye_episodes": 1,
+      "head_episodes": 0,
+      "last_sec": 145.96,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s05_2767",
+      "metadata_count": 3230,
+      "frames": 3230,
+      "mismatches": 0,
+      "gt_prolonged": 9,
+      "gt_yawns": 5,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 1805,
+        "OPEN/UNKNOWN": 183,
+        "OPEN/CLOSED": 222,
+        "CLOSED/CLOSED": 562,
+        "CLOSED/OPEN": 1
+      },
+      "runtime": {
+        "TRACKING_OK": 3222,
+        "CALIBRATING": 79,
+        "L0": 2791,
+        "source_NONE": 2789,
+        "FORWARD": 2570,
+        "HEAD_UP": 6,
+        "L1": 222,
+        "source_EYE": 439,
+        "L2": 217,
+        "HEAD_TILT": 29,
+        "alert_to_open": 18,
+        "HEAD_RIGHT": 26,
+        "HEAD_DOWN": 190,
+        "simultaneous": 9,
+        "source_HEAD": 2,
+        "HEAD_LEFT": 322,
+        "TRACKING_LOST": 8,
+        "UNKNOWN": 8,
+        "reacquired": 5
+      },
+      "blinks": 30,
+      "eye_episodes": 13,
+      "head_episodes": 1,
+      "last_sec": 129.16,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s07_2777",
+      "metadata_count": 3118,
+      "frames": 3118,
+      "mismatches": 0,
+      "gt_prolonged": 11,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 1857,
+        "OPEN/CLOSED": 117,
+        "OPEN/UNKNOWN": 88,
+        "CLOSED/CLOSED": 571,
+        "CLOSED/UNKNOWN": 26,
+        "CLOSED/OPEN": 21
+      },
+      "runtime": {
+        "TRACKING_OK": 2972,
+        "CALIBRATING": 79,
+        "L0": 2848,
+        "source_NONE": 2842,
+        "TRACKING_LOST": 146,
+        "reacquired": 14,
+        "FORWARD": 2278,
+        "L1": 209,
+        "source_EYE": 270,
+        "HEAD_DOWN": 302,
+        "UNKNOWN": 141,
+        "HEAD_UP": 27,
+        "L2": 61,
+        "HEAD_LEFT": 203,
+        "HEAD_RIGHT": 88,
+        "alert_to_open": 15,
+        "simultaneous": 7,
+        "source_HEAD": 6
+      },
+      "blinks": 49,
+      "eye_episodes": 11,
+      "head_episodes": 1,
+      "last_sec": 124.68,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s07_2780",
+      "metadata_count": 1027,
+      "frames": 1027,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 4,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 247
+      },
+      "runtime": {
+        "TRACKING_OK": 1007,
+        "CALIBRATING": 91,
+        "L0": 1027,
+        "source_NONE": 1027,
+        "TRACKING_LOST": 20,
+        "reacquired": 1,
+        "FORWARD": 912,
+        "HEAD_RIGHT": 24
+      },
+      "blinks": 23,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 41.04,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s08_2787",
+      "metadata_count": 3288,
+      "frames": 3288,
+      "mismatches": 0,
+      "paced_pause_min_sec": 0.75,
+      "gt_prolonged": 0,
+      "gt_yawns": 1,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 2794,
+        "OPEN/UNKNOWN": 39,
+        "CLOSED/UNKNOWN": 13,
+        "CLOSED/OPEN": 9,
+        "CLOSED/CLOSED": 137,
+        "OPEN/CLOSED": 40
+      },
+      "runtime": {
+        "TRACKING_OK": 3277,
+        "CALIBRATING": 79,
+        "L0": 3288,
+        "source_NONE": 3288,
+        "FORWARD": 2886,
+        "HEAD_LEFT": 173,
+        "HEAD_DOWN": 60,
+        "HEAD_UP": 56,
+        "TRACKING_LOST": 11,
+        "UNKNOWN": 11,
+        "reacquired": 1,
+        "HEAD_RIGHT": 23
+      },
+      "blinks": 33,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 131.48,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s09_2793",
+      "metadata_count": 3145,
+      "frames": 3145,
+      "mismatches": 0,
+      "gt_prolonged": 13,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 1862,
+        "OPEN/UNKNOWN": 26,
+        "CLOSED/CLOSED": 553,
+        "OPEN/CLOSED": 235,
+        "CLOSED/OPEN": 5,
+        "CLOSED/UNKNOWN": 2
+      },
+      "runtime": {
+        "TRACKING_OK": 3131,
+        "CALIBRATING": 79,
+        "L0": 2876,
+        "source_NONE": 2876,
+        "FORWARD": 2338,
+        "HEAD_DOWN": 350,
+        "HEAD_LEFT": 311,
+        "L1": 197,
+        "source_EYE": 269,
+        "alert_to_open": 15,
+        "HEAD_RIGHT": 53,
+        "L2": 68,
+        "L3": 4,
+        "TRACKING_LOST": 14,
+        "UNKNOWN": 14,
+        "reacquired": 1
+      },
+      "blinks": 27,
+      "eye_episodes": 15,
+      "head_episodes": 0,
+      "last_sec": 125.76,
+      "c1": false,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s11_3066",
+      "metadata_count": 730,
+      "frames": 730,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 4,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 409,
+        "OPEN/UNKNOWN": 3,
+        "OPEN/CLOSED": 1
+      },
+      "runtime": {
+        "TRACKING_OK": 727,
+        "CALIBRATING": 79,
+        "L0": 730,
+        "source_NONE": 730,
+        "FORWARD": 605,
+        "HEAD_UP": 43,
+        "TRACKING_LOST": 3,
+        "UNKNOWN": 3,
+        "reacquired": 1
+      },
+      "blinks": 10,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 29.16,
+      "c1": true,
+      "head_cal": "UNRELIABLE"
+    },
+    {
+      "id": "nit_s11_3067",
+      "metadata_count": 3285,
+      "frames": 3285,
+      "mismatches": 0,
+      "gt_prolonged": 11,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 2446,
+        "OPEN/UNKNOWN": 20,
+        "OPEN/CLOSED": 10,
+        "CLOSED/CLOSED": 648,
+        "CLOSED/OPEN": 3,
+        "CLOSED/UNKNOWN": 4
+      },
+      "runtime": {
+        "TRACKING_OK": 3285,
+        "CALIBRATING": 79,
+        "L0": 3085,
+        "source_NONE": 3085,
+        "FORWARD": 3199,
+        "L1": 155,
+        "source_EYE": 200,
+        "alert_to_open": 9,
+        "HEAD_UP": 7,
+        "L2": 45
+      },
+      "blinks": 31,
+      "eye_episodes": 11,
+      "head_episodes": 0,
+      "last_sec": 131.36,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3075",
+      "metadata_count": 3285,
+      "frames": 3285,
+      "mismatches": 0,
+      "gt_prolonged": 10,
+      "gt_yawns": 0,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "CLOSED/CLOSED": 675,
+        "OPEN/OPEN": 397,
+        "CLOSED/UNKNOWN": 24,
+        "OPEN/UNKNOWN": 8,
+        "OPEN/CLOSED": 14,
+        "CLOSED/OPEN": 9
+      },
+      "runtime": {
+        "TRACKING_OK": 3268,
+        "CALIBRATING": 79,
+        "L0": 3039,
+        "source_NONE": 3039,
+        "FORWARD": 2911,
+        "HEAD_DOWN": 243,
+        "TRACKING_LOST": 17,
+        "UNKNOWN": 17,
+        "reacquired": 3,
+        "L1": 210,
+        "source_EYE": 246,
+        "alert_to_open": 17,
+        "L2": 36,
+        "HEAD_RIGHT": 35
+      },
+      "blinks": 15,
+      "eye_episodes": 16,
+      "head_episodes": 0,
+      "last_sec": 131.36,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3076",
+      "metadata_count": 740,
+      "frames": 740,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 409,
+        "OPEN/CLOSED": 9,
+        "OPEN/UNKNOWN": 4
+      },
+      "runtime": {
+        "TRACKING_OK": 740,
+        "CALIBRATING": 79,
+        "L0": 732,
+        "source_NONE": 732,
+        "FORWARD": 571,
+        "HEAD_UP": 90,
+        "L1": 8,
+        "source_EYE": 8,
+        "alert_to_open": 1
+      },
+      "blinks": 3,
+      "eye_episodes": 1,
+      "head_episodes": 0,
+      "last_sec": 29.56,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3078",
+      "metadata_count": 588,
+      "frames": 588,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 273,
+        "OPEN/CLOSED": 7
+      },
+      "runtime": {
+        "TRACKING_OK": 588,
+        "CALIBRATING": 79,
+        "L0": 588,
+        "source_NONE": 588,
+        "FORWARD": 503,
+        "HEAD_LEFT": 6
+      },
+      "blinks": 7,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 23.48,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3079",
+      "metadata_count": 588,
+      "frames": 588,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/CLOSED": 16,
+        "OPEN/UNKNOWN": 1,
+        "OPEN/OPEN": 295
+      },
+      "runtime": {
+        "TRACKING_OK": 576,
+        "CALIBRATING": 79,
+        "L0": 588,
+        "source_NONE": 588,
+        "FORWARD": 486,
+        "HEAD_LEFT": 6,
+        "HEAD_RIGHT": 5,
+        "TRACKING_LOST": 12,
+        "UNKNOWN": 12
+      },
+      "blinks": 4,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 23.48,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3080",
+      "metadata_count": 550,
+      "frames": 550,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 4,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 218,
+        "OPEN/UNKNOWN": 1,
+        "OPEN/CLOSED": 1
+      },
+      "runtime": {
+        "TRACKING_OK": 550,
+        "CALIBRATING": 79,
+        "L0": 550,
+        "source_NONE": 550,
+        "FORWARD": 471
+      },
+      "blinks": 6,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 21.96,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s13_3081",
+      "metadata_count": 600,
+      "frames": 600,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": true,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 261,
+        "OPEN/UNKNOWN": 7,
+        "OPEN/CLOSED": 10
+      },
+      "runtime": {
+        "TRACKING_OK": 600,
+        "CALIBRATING": 79,
+        "L0": 600,
+        "source_NONE": 600,
+        "FORWARD": 510,
+        "HEAD_LEFT": 11
+      },
+      "blinks": 6,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 23.96,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s14_3086",
+      "metadata_count": 628,
+      "frames": 628,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 212,
+        "OPEN/CLOSED": 31,
+        "OPEN/UNKNOWN": 9
+      },
+      "runtime": {
+        "TRACKING_OK": 627,
+        "CALIBRATING": 79,
+        "L0": 409,
+        "source_NONE": 409,
+        "TRACKING_LOST": 1,
+        "reacquired": 1,
+        "FORWARD": 549,
+        "L1": 58,
+        "source_EYE": 219,
+        "L2": 152,
+        "alert_to_open": 3,
+        "L3": 9
+      },
+      "blinks": 2,
+      "eye_episodes": 3,
+      "head_episodes": 0,
+      "last_sec": 25.08,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s14_3087",
+      "metadata_count": 563,
+      "frames": 563,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 204,
+        "OPEN/CLOSED": 10,
+        "OPEN/UNKNOWN": 3
+      },
+      "runtime": {
+        "TRACKING_OK": 563,
+        "CALIBRATING": 79,
+        "L0": 437,
+        "source_NONE": 437,
+        "FORWARD": 484,
+        "L1": 78,
+        "source_EYE": 126,
+        "alert_to_open": 8,
+        "L2": 48
+      },
+      "blinks": 1,
+      "eye_episodes": 3,
+      "head_episodes": 0,
+      "last_sec": 22.48,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3115",
+      "metadata_count": 3055,
+      "frames": 3055,
+      "mismatches": 0,
+      "gt_prolonged": 1,
+      "gt_yawns": 0,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "CLOSED/CLOSED": 351,
+        "OPEN/OPEN": 115,
+        "CLOSED/UNKNOWN": 10,
+        "CLOSED/OPEN": 1,
+        "OPEN/CLOSED": 3
+      },
+      "runtime": {
+        "TRACKING_OK": 3049,
+        "CALIBRATING": 79,
+        "L0": 3006,
+        "source_NONE": 3002,
+        "FORWARD": 2858,
+        "L1": 21,
+        "source_EYE": 49,
+        "HEAD_DOWN": 112,
+        "L2": 28,
+        "alert_to_open": 2,
+        "source_HEAD": 4,
+        "TRACKING_LOST": 6,
+        "UNKNOWN": 6,
+        "reacquired": 1
+      },
+      "blinks": 68,
+      "eye_episodes": 2,
+      "head_episodes": 1,
+      "last_sec": 122.16,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3116",
+      "metadata_count": 525,
+      "frames": 525,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 230,
+        "OPEN/CLOSED": 3,
+        "OPEN/UNKNOWN": 11
+      },
+      "runtime": {
+        "TRACKING_OK": 515,
+        "CALIBRATING": 79,
+        "L0": 509,
+        "source_NONE": 509,
+        "FORWARD": 436,
+        "L1": 16,
+        "source_EYE": 16,
+        "TRACKING_LOST": 10,
+        "UNKNOWN": 10,
+        "reacquired": 3
+      },
+      "blinks": 14,
+      "eye_episodes": 1,
+      "head_episodes": 0,
+      "last_sec": 20.96,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3117",
+      "metadata_count": 480,
+      "frames": 480,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 194,
+        "OPEN/UNKNOWN": 5,
+        "OPEN/CLOSED": 3
+      },
+      "runtime": {
+        "TRACKING_OK": 480,
+        "CALIBRATING": 79,
+        "L0": 480,
+        "source_NONE": 480,
+        "FORWARD": 401
+      },
+      "blinks": 15,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 19.16,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3118",
+      "metadata_count": 537,
+      "frames": 537,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 259,
+        "OPEN/UNKNOWN": 6,
+        "OPEN/CLOSED": 14
+      },
+      "runtime": {
+        "TRACKING_OK": 537,
+        "CALIBRATING": 79,
+        "L0": 537,
+        "source_NONE": 537,
+        "FORWARD": 415,
+        "HEAD_RIGHT": 43
+      },
+      "blinks": 16,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 21.44,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3119",
+      "metadata_count": 480,
+      "frames": 480,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 248,
+        "OPEN/UNKNOWN": 1,
+        "OPEN/CLOSED": 9
+      },
+      "runtime": {
+        "TRACKING_OK": 480,
+        "CALIBRATING": 79,
+        "L0": 480,
+        "source_NONE": 480,
+        "FORWARD": 362,
+        "HEAD_LEFT": 39
+      },
+      "blinks": 12,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 19.16,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3120",
+      "metadata_count": 418,
+      "frames": 418,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 198,
+        "OPEN/UNKNOWN": 1,
+        "OPEN/CLOSED": 2
+      },
+      "runtime": {
+        "TRACKING_OK": 418,
+        "CALIBRATING": 79,
+        "L0": 418,
+        "source_NONE": 418,
+        "FORWARD": 339
+      },
+      "blinks": 13,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 16.68,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "nit_s17_3121",
+      "metadata_count": 595,
+      "frames": 595,
+      "mismatches": 0,
+      "gt_prolonged": 0,
+      "gt_yawns": 3,
+      "glasses": false,
+      "known_gt_after_calibration": {
+        "OPEN/OPEN": 353,
+        "OPEN/UNKNOWN": 2
+      },
+      "runtime": {
+        "TRACKING_OK": 595,
+        "CALIBRATING": 79,
+        "L0": 595,
+        "source_NONE": 595,
+        "FORWARD": 482,
+        "HEAD_RIGHT": 34
+      },
+      "blinks": 15,
+      "eye_episodes": 0,
+      "head_episodes": 0,
+      "last_sec": 23.76,
+      "c1": true,
+      "head_cal": "OK"
+    },
+    {
+      "id": "driver_full_sleep2_annotated",
+      "metadata_count": 141,
+      "frames": 141,
+      "mismatches": 0
+    },
+    {
+      "id": "driver_full_sleep3_annotated",
+      "metadata_count": 141,
+      "frames": 141,
+      "mismatches": 0
+    },
+    {
+      "id": "driver_full_sleep4_annotated",
+      "metadata_count": 141,
+      "frames": 141,
+      "mismatches": 0
+    },
+    {
+      "id": "driver_full_sleep_annotated",
+      "metadata_count": 145,
+      "frames": 145,
+      "mismatches": 0
+    },
+    {
+      "id": "driver_microsleep2_annotated",
+      "metadata_count": 141,
+      "frames": 141,
+      "mismatches": 0
+    },
+    {
+      "id": "driver_no_sleep_annotated",
+      "metadata_count": 145,
+      "frames": 145,
+      "mismatches": 0
+    }
+  ],
+  "sample_columns": [
+    "s",
+    "rss_mib",
+    "os_threads",
+    "handles",
+    "cpu_pct"
+  ],
+  "samples": [
+    [
+      0.19,
+      295.2,
+      93,
+      751,
+      117.0
+    ],
+    [
+      30.2,
+      308.23,
+      97,
+      760,
+      122.0
+    ],
+    [
+      60.2,
+      315.52,
+      96,
+      821,
+      126.1
+    ],
+    [
+      90.21,
+      319.89,
+      96,
+      819,
+      125.3
+    ],
+    [
+      120.23,
+      326.84,
+      92,
+      817,
+      121.5
+    ],
+    [
+      150.23,
+      331.07,
+      90,
+      811,
+      123.6
+    ],
+    [
+      180.24,
+      307.2,
+      91,
+      810,
+      122.0
+    ],
+    [
+      210.24,
+      300.86,
+      91,
+      810,
+      124.5
+    ],
+    [
+      240.25,
+      299.88,
+      91,
+      810,
+      122.5
+    ],
+    [
+      270.26,
+      303.52,
+      89,
+      806,
+      117.0
+    ],
+    [
+      300.28,
+      302.63,
+      91,
+      806,
+      117.9
+    ],
+    [
+      330.28,
+      322.02,
+      97,
+      815,
+      123.0
+    ],
+    [
+      360.28,
+      321.36,
+      97,
+      815,
+      123.4
+    ],
+    [
+      390.28,
+      270.2,
+      96,
+      818,
+      125.7
+    ],
+    [
+      420.29,
+      236.4,
+      96,
+      818,
+      130.5
+    ],
+    [
+      450.29,
+      199.16,
+      96,
+      818,
+      131.9
+    ],
+    [
+      480.3,
+      320.68,
+      94,
+      816,
+      130.4
+    ],
+    [
+      510.31,
+      302.85,
+      95,
+      816,
+      131.1
+    ],
+    [
+      540.33,
+      304.2,
+      95,
+      816,
+      130.7
+    ],
+    [
+      570.34,
+      302.13,
+      95,
+      816,
+      128.1
+    ],
+    [
+      600.34,
+      302.53,
+      96,
+      816,
+      129.5
+    ],
+    [
+      630.35,
+      281.3,
+      96,
+      817,
+      218.0
+    ],
+    [
+      660.35,
+      206.41,
+      96,
+      817,
+      124.1
+    ],
+    [
+      690.36,
+      210.64,
+      95,
+      825,
+      124.7
+    ],
+    [
+      720.38,
+      314.11,
+      95,
+      819,
+      120.0
+    ],
+    [
+      750.39,
+      317.91,
+      95,
+      819,
+      120.6
+    ],
+    [
+      780.41,
+      319.8,
+      95,
+      819,
+      122.5
+    ],
+    [
+      810.42,
+      313.93,
+      94,
+      817,
+      123.2
+    ],
+    [
+      840.43,
+      321.88,
+      96,
+      821,
+      123.9
+    ],
+    [
+      870.45,
+      316.67,
+      96,
+      821,
+      133.4
+    ],
+    [
+      900.46,
+      315.78,
+      96,
+      826,
+      130.4
+    ],
+    [
+      930.47,
+      314.75,
+      96,
+      826,
+      129.7
+    ],
+    [
+      960.48,
+      316.18,
+      96,
+      826,
+      128.0
+    ],
+    [
+      990.49,
+      277.83,
+      96,
+      826,
+      131.4
+    ],
+    [
+      1020.5,
+      174.23,
+      95,
+      818,
+      132.2
+    ],
+    [
+      1050.52,
+      181.86,
+      96,
+      818,
+      193.2
+    ],
+    [
+      1080.54,
+      302.98,
+      96,
+      812,
+      121.7
+    ],
+    [
+      1110.54,
+      305.59,
+      95,
+      815,
+      119.0
+    ],
+    [
+      1140.56,
+      308.59,
+      94,
+      815,
+      124.4
+    ],
+    [
+      1170.58,
+      312.15,
+      94,
+      815,
+      124.3
+    ],
+    [
+      1200.59,
+      314.22,
+      93,
+      813,
+      126.0
+    ],
+    [
+      1230.59,
+      311.26,
+      95,
+      817,
+      133.1
+    ],
+    [
+      1260.6,
+      311.54,
+      96,
+      817,
+      138.0
+    ],
+    [
+      1290.6,
+      311.55,
+      96,
+      823,
+      133.6
+    ],
+    [
+      1320.61,
+      311.59,
+      96,
+      823,
+      133.0
+    ],
+    [
+      1350.61,
+      312.08,
+      96,
+      823,
+      132.8
+    ],
+    [
+      1380.62,
+      315.28,
+      96,
+      824,
+      174.8
+    ],
+    [
+      1410.62,
+      314.11,
+      96,
+      823,
+      126.4
+    ],
+    [
+      1440.62,
+      319.83,
+      95,
+      827,
+      123.5
+    ],
+    [
+      1470.62,
+      326.78,
+      97,
+      831,
+      131.7
+    ],
+    [
+      1500.62,
+      315.87,
+      97,
+      825,
+      133.1
+    ],
+    [
+      1530.64,
+      310.5,
+      96,
+      827,
+      156.5
+    ],
+    [
+      1560.65,
+      312.97,
+      96,
+      824,
+      125.4
+    ],
+    [
+      1590.66,
+      315.86,
+      95,
+      830,
+      123.1
+    ],
+    [
+      1620.68,
+      310.62,
+      97,
+      828,
+      127.2
+    ],
+    [
+      1650.68,
+      308.38,
+      97,
+      828,
+      134.7
+    ],
+    [
+      1680.69,
+      308.42,
+      96,
+      829,
+      141.4
+    ],
+    [
+      1710.7,
+      334.84,
+      97,
+      832,
+      140.6
+    ],
+    [
+      1740.72,
+      338.25,
+      97,
+      832,
+      170.7
+    ],
+    [
+      1770.72,
+      348.5,
+      99,
+      839,
+      168.1
+    ],
+    [
+      1800.73,
+      342.75,
+      99,
+      833,
+      196.0
+    ],
+    [
+      1830.74,
+      343.39,
+      98,
+      830,
+      201.2
+    ],
+    [
+      1860.76,
+      338.05,
+      98,
+      831,
+      169.2
+    ],
+    [
+      1890.77,
+      337.07,
+      98,
+      831,
+      157.7
+    ],
+    [
+      1920.78,
+      345.02,
+      99,
+      840,
+      185.1
+    ],
+    [
+      1950.79,
+      346.08,
+      99,
+      840,
+      201.5
+    ],
+    [
+      1980.81,
+      331.7,
+      98,
+      830,
+      175.2
+    ],
+    [
+      2010.81,
+      334.78,
+      97,
+      826,
+      166.7
+    ],
+    [
+      2040.82,
+      338.2,
+      99,
+      831,
+      160.6
+    ],
+    [
+      2070.84,
+      341.26,
+      99,
+      831,
+      199.5
+    ],
+    [
+      2100.86,
+      341.18,
+      98,
+      836,
+      200.8
+    ],
+    [
+      2130.86,
+      331.02,
+      98,
+      831,
+      175.6
+    ],
+    [
+      2160.87,
+      331.2,
+      98,
+      831,
+      164.6
+    ],
+    [
+      2190.88,
+      337.88,
+      99,
+      836,
+      186.8
+    ],
+    [
+      2220.9,
+      338.42,
+      98,
+      832,
+      197.7
+    ],
+    [
+      2250.92,
+      334.56,
+      98,
+      834,
+      187.6
+    ],
+    [
+      2280.93,
+      335.85,
+      98,
+      828,
+      164.7
+    ],
+    [
+      2310.94,
+      339.27,
+      99,
+      837,
+      173.5
+    ],
+    [
+      2340.96,
+      341.68,
+      99,
+      837,
+      198.6
+    ],
+    [
+      2370.98,
+      330.3,
+      98,
+      839,
+      195.1
+    ],
+    [
+      2400.99,
+      340.73,
+      99,
+      844,
+      188.7
+    ],
+    [
+      2431.01,
+      338.69,
+      98,
+      846,
+      179.3
+    ],
+    [
+      2461.01,
+      330.23,
+      98,
+      834,
+      155.3
+    ],
+    [
+      2491.04,
+      337.05,
+      99,
+      839,
+      129.3
+    ],
+    [
+      2521.08,
+      338.64,
+      99,
+      839,
+      119.7
+    ],
+    [
+      2551.11,
+      338.98,
+      98,
+      836,
+      110.8
+    ],
+    [
+      2581.12,
+      337.01,
+      98,
+      836,
+      102.5
+    ],
+    [
+      2611.12,
+      329.33,
+      98,
+      837,
+      112.5
+    ],
+    [
+      2641.14,
+      201.57,
+      98,
+      837,
+      153.0
+    ],
+    [
+      2671.14,
+      331.19,
+      97,
+      834,
+      150.7
+    ],
+    [
+      2701.15,
+      335.28,
+      99,
+      838,
+      180.8
+    ],
+    [
+      2731.17,
+      335.83,
+      99,
+      838,
+      193.4
+    ],
+    [
+      2761.18,
+      332.68,
+      98,
+      838,
+      179.0
+    ],
+    [
+      2791.19,
+      335.67,
+      98,
+      849,
+      188.0
+    ],
+    [
+      2821.21,
+      330.7,
+      98,
+      837,
+      161.8
+    ],
+    [
+      2851.21,
+      335.87,
+      99,
+      842,
+      180.0
+    ],
+    [
+      2881.21,
+      338.21,
+      98,
+      838,
+      194.7
+    ],
+    [
+      2911.23,
+      338.84,
+      98,
+      839,
+      191.4
+    ],
+    [
+      2941.23,
+      335.1,
+      98,
+      840,
+      172.5
+    ],
+    [
+      2971.25,
+      337.45,
+      98,
+      840,
+      173.4
+    ],
+    [
+      3001.25,
+      338.36,
+      99,
+      843,
+      189.1
+    ],
+    [
+      3031.27,
+      338.92,
+      99,
+      843,
+      189.5
+    ],
+    [
+      3061.29,
+      331.78,
+      98,
+      845,
+      193.3
+    ],
+    [
+      3091.29,
+      334.92,
+      98,
+      852,
+      189.7
+    ],
+    [
+      3121.29,
+      339.73,
+      98,
+      859,
+      181.2
+    ],
+    [
+      3151.3,
+      350.73,
+      99,
+      871,
+      187.6
+    ],
+    [
+      3181.3,
+      336.83,
+      99,
+      848,
+      187.4
+    ],
+    [
+      3211.31,
+      331.63,
+      98,
+      857,
+      180.0
+    ],
+    [
+      3241.32,
+      337.7,
+      98,
+      864,
+      179.7
+    ],
+    [
+      3271.34,
+      339.48,
+      98,
+      864,
+      169.3
+    ],
+    [
+      3301.34,
+      339.87,
+      99,
+      851,
+      172.1
+    ],
+    [
+      3331.34,
+      340.82,
+      99,
+      851,
+      200.9
+    ],
+    [
+      3361.36,
+      340.91,
+      98,
+      852,
+      186.1
+    ],
+    [
+      3391.37,
+      335.27,
+      98,
+      860,
+      175.5
+    ],
+    [
+      3421.39,
+      347.92,
+      99,
+      872,
+      178.1
+    ],
+    [
+      3451.4,
+      345.28,
+      98,
+      881,
+      174.1
+    ],
+    [
+      3481.41,
+      333.69,
+      99,
+      857,
+      180.3
+    ],
+    [
+      3511.42,
+      308.89,
+      99,
+      885,
+      152.7
+    ]
+  ]
+}

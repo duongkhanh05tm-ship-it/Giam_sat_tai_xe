@@ -130,6 +130,8 @@ class MainWindow(QMainWindow):
         self.history_view = HistoryView(self.base_config.log_dir)
         self.stats_view = StatisticsView()
         self.settings_view = SettingsView(self.base_config, self.prefs)
+        self.settings_view.session_active = lambda: self.live_view.is_running or self.video_view.is_running
+        self._closing = False
 
         self.stack.addWidget(self.live_view)
         self.stack.addWidget(self.video_view)
@@ -170,7 +172,8 @@ class MainWindow(QMainWindow):
             self._refresh_analytics_data()
 
     def _refresh_analytics_data(self) -> None:
-        self.history_view.reload_async()
+        if not self._closing:
+            self.history_view.reload_async()
 
     def _on_preferences_changed(self, prefs: UIPreferences) -> None:
         self.prefs = prefs
@@ -188,13 +191,18 @@ class MainWindow(QMainWindow):
         }
         self.session_pill.set_badge(text, level_map.get(code, "muted"))
 
-    def _stop_live_if_running(self) -> None:
-        if self.live_view.is_running:
-            self.live_view.stop_monitoring()
+    def _stop_live_if_running(self) -> bool:
+        self.settings_view.stop_preview()
+        return self._check_stopped(self.live_view.stop_monitoring(wait_ms=250))
 
-    def _stop_video_if_running(self) -> None:
-        if self.video_view.is_running:
-            self.video_view.stop_analysis()
+    def _stop_video_if_running(self) -> bool:
+        self.settings_view.stop_preview()
+        return self._check_stopped(self.video_view.stop_analysis(wait_ms=250))
+
+    def _check_stopped(self, stopped: bool) -> bool:
+        if not stopped:
+            self._update_header_status("STOPPING", "Đang dừng phiên trước, vui lòng thử lại.")
+        return stopped
 
     def toggle_preview_fullscreen(self) -> None:
         self._is_preview_fullscreen = not self._is_preview_fullscreen
@@ -211,8 +219,13 @@ class MainWindow(QMainWindow):
             self.toggle_preview_fullscreen()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
-        self.live_view.stop_monitoring()
-        self.video_view.stop_analysis()
-        if self.history_view._loader is not None and self.history_view._loader.isRunning():
-            self.history_view._loader.wait(2000)
+        self._closing = True
+        self.settings_view.stop_preview()
+        history_done = self.history_view.cancel_loading()
+        live_done = self.live_view.stop_monitoring(wait_ms=1000)
+        video_done = self.video_view.stop_analysis(wait_ms=1000)
+        if not self._check_stopped(history_done and live_done and video_done):
+            self._closing = False
+            event.ignore()
+            return
         super().closeEvent(event)

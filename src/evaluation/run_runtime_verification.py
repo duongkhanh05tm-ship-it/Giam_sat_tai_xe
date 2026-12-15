@@ -371,8 +371,8 @@ def main() -> int:
     cfg = BaselineConfig.load("configs/baseline_config.json")
     cfg.enable_audio = False
 
-    eb8_video = Path("data/external_rgb/eyeblink8/eyeblink8/8/27122013_151644_cam.avi")
-    nit_video = Path("data/external_rgb/nitymed/DSM_Dataset-HDTV720/Microsleep/Female/HDTV720/P1043089_720.mp4")
+    eb8_video = Path("data/external_rgb/eyeblink8/eyeblink8/1/26122013_223310_cam.avi")
+    nit_video = Path("data/external_rgb/nitymed/DSM_Dataset-HDTV720/Microsleep/Female/HDTV720/P1042787_720.mp4")
 
     print("=== [1/3] HEADLESS BENCHMARK (Eyeblink8 640x480, 300 frames) ===")
     eb8_headless = benchmark_headless_modes(eb8_video, cfg, max_frames=300)

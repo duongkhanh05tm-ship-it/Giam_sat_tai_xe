@@ -87,7 +87,7 @@ SAMPLE_NITYMED_VIDEO = (
     / "Microsleep"
     / "Female"
     / "HDTV720"
-    / "P1043089_720.mp4"
+    / "P1042787_720.mp4"
 )
 
 FROZEN_ARTIFACTS_SHA256: dict[str, str] = {

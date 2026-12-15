@@ -72,10 +72,12 @@ def close_runtime_logger(app_logger: logging.Logger | None = None) -> None:
     for handler in list(target.handlers):
         target.removeHandler(handler)
         try:
-            handler.flush()
-            handler.close()
-        except Exception:
-            pass
+            try:
+                handler.flush()
+            finally:
+                handler.close()
+        except OSError as exc:
+            logging.getLogger(__name__).warning("Runtime log cleanup failed: %s", exc)
 
 
 class SessionLogger:
@@ -150,12 +152,23 @@ class SessionLogger:
         self._clock = clock
         self.source_type = str(source_type)
 
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        self.session_id = f"{session_prefix}_{ts}"
-        self.filepath = self.log_dir / f"{self.session_id}.csv"
-        self.metadata_path = self.log_dir / f"{self.session_id}.meta.json"
-
-        self._file = self.filepath.open("w", newline="", encoding="utf-8")
+        created = datetime.now()
+        self.created_at = created.isoformat(timespec="seconds")
+        ts = created.strftime("%Y%m%d_%H%M%S_%f")[:-3]
+        for attempt in range(100):
+            suffix = f"_{attempt}" if attempt else ""
+            self.session_id = f"{session_prefix}_{ts}{suffix}"
+            self.filepath = self.log_dir / f"{self.session_id}.csv"
+            self.metadata_path = self.filepath.with_suffix(".meta.json")
+            if self.metadata_path.exists():
+                continue
+            try:
+                self._file = self.filepath.open("x", newline="", encoding="utf-8")
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise FileExistsError(f"Cannot reserve a unique session file for {ts}")
         self._writer = csv.DictWriter(self._file, fieldnames=self.HEADERS)
         self._writer.writeheader()
         self._file.flush()
@@ -185,7 +198,7 @@ class SessionLogger:
             "schema_version": self.SCHEMA_VERSION,
             "session_id": self.session_id,
             "source_type": self.source_type,
-            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "created_at": self.created_at,
             "csv_path": str(self.filepath),
             "source": source_desc,
             "config": config_dict,

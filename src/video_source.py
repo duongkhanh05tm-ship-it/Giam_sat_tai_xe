@@ -103,6 +103,13 @@ class VideoSource:
         self._frame_index = 0
         self._last_ts_ms: int = -1
 
+    @property
+    def frame_count(self) -> int:
+        if self.is_live:
+            return 0
+        count = float(self._cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        return int(count) if math.isfinite(count) and count > 0 else 0
+
     def read(self) -> FramePacket | None:
         """Read next frame packet, or return None on EOF / read failure."""
         if self._released:
