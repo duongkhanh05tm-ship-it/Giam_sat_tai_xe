@@ -11,8 +11,8 @@ Datasets covered (stored locally under gitignored data/external_rgb/, NEVER redi
                          that some drivers keep eyes open and some close eyes while yawning)
        * unlabeled    -> UNKNOWN
    - Visually verified 19 distinct drivers (NIT_S01..NIT_S19), split strictly subject-disjoint into
-     DEV (11 subjects, 25 videos, 82 prolonged >=1.2s events, incl. 2 glasses subjects) and
-     HELD-OUT TEST (8 unseen subjects, 19 videos, 52 prolonged >=1.2s events, incl. 1 glasses subject).
+     DEV (11 subjects, 25 videos, 64 prolonged >=1.2s events, incl. 2 glasses subjects) and
+     HELD-OUT TEST (8 unseen subjects, 19 videos, 70 prolonged >=1.2s events, incl. 1 glasses subject).
 
 2. Simuletic DMS Free Sample (CC BY-NC-SA 4.0):
    - Modality: RGB_SYNTHETIC (6 short sequences, 168 frames, dt ~ 0.209s).
@@ -46,7 +46,7 @@ class SupplementaryVideoSpec:
 # Visually verified 19-subject grouping across all 44 FL3D-annotated NITYMED 720p videos.
 # ZERO subject overlap between dev (11 subjects) and test (8 unseen subjects).
 NITYMED_FL3D_REGISTRY: tuple[SupplementaryVideoSpec, ...] = (
-    # --- DEV SPLIT (11 subjects, 25 videos, 82 prolonged >=1.2s events) ---
+    # --- DEV SPLIT (11 subjects, 25 videos, 64 prolonged >=1.2s events) ---
     SupplementaryVideoSpec("nit_s01_2751", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S01", "dev", False, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042751_720.mp4", "fl3d/classification_frames/P1042751_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s02_2756", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S02", "dev", False, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042756_720.mp4", "fl3d/classification_frames/P1042756_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s03_2757", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S03", "dev", False, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042757_720.mp4", "fl3d/classification_frames/P1042757_720/annotations_final.json"),
@@ -72,7 +72,7 @@ NITYMED_FL3D_REGISTRY: tuple[SupplementaryVideoSpec, ...] = (
     SupplementaryVideoSpec("nit_s17_3119", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S17", "dev", False, "Yawning", "nitymed/DSM_Dataset-HDTV720/Yawning/Female/HDTV720/P1043119_720.mp4", "fl3d/classification_frames/P1043119_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s17_3120", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S17", "dev", False, "Yawning", "nitymed/DSM_Dataset-HDTV720/Yawning/Female/HDTV720/P1043120_720.mp4", "fl3d/classification_frames/P1043120_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s17_3121", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S17", "dev", False, "Yawning", "nitymed/DSM_Dataset-HDTV720/Yawning/Female/HDTV720/P1043121_720.mp4", "fl3d/classification_frames/P1043121_720/annotations_final.json"),
-    # --- HELD-OUT TEST SPLIT (8 unseen subjects, 19 videos, 52 prolonged >=1.2s events) ---
+    # --- HELD-OUT TEST SPLIT (8 unseen subjects, 19 videos, 70 prolonged >=1.2s events) ---
     SupplementaryVideoSpec("nit_s04_2762", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S04", "test", False, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042762_720.mp4", "fl3d/classification_frames/P1042762_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s06_2772", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S06", "test", True, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042772_720.mp4", "fl3d/classification_frames/P1042772_720/annotations_final.json"),
     SupplementaryVideoSpec("nit_s10_2797", "NITYMED_FL3D", "RGB_NIGHT_REAL_CAR", "NIT_S10", "test", False, "Microsleep", "nitymed/DSM_Dataset-HDTV720/Microsleep/Male/HDTV720/P1042797_720.mp4", "fl3d/classification_frames/P1042797_720/annotations_final.json"),

@@ -1,0 +1,122 @@
+{
+  "freeze_version": "dms_eye_recognition_freeze_v1",
+  "checkpoint": "DMS_HYBRID_03_READY_FOR_FINAL_FREEZE_REVIEW",
+  "created_utc": "2026-12-15T04:26:00Z",
+  "locked_test_status": "LOCKED_PENDING_PROJECT_LEAD_APPROVAL",
+  "eye_roi": {
+    "owner_module": "src/eye_roi.py",
+    "candidate_id": "R0_baseline_pad160",
+    "padding_scale": 1.6,
+    "enable_roll_alignment": true,
+    "min_align_roll_deg": 1.0,
+    "max_abs_roll_deg": 45.0,
+    "min_eye_width_px": 10.0,
+    "min_roi_size_px": 16,
+    "max_oob_ratio": 0.12
+  },
+  "eye_preprocessing": {
+    "owner_module": "src/eye_preprocessing.py",
+    "image_size": [48, 48],
+    "normalization": "raw_0_1",
+    "hog_orientations": 8,
+    "hog_pixels_per_cell": [8, 8],
+    "hog_cells_per_block": [2, 2],
+    "hog_block_norm": "L2-Hys",
+    "feature_dim": 800
+  },
+  "frozen_svm": {
+    "owner_module": "src/svm_eye_classifier.py",
+    "model_id": "hog_linearsvc_C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+    "model_path": "models/eye_state_svm.joblib",
+    "metadata_path": "models/eye_state_svm.metadata.json",
+    "model_sha256": "db0c26d84066fb596d2fc1bd28a849b31c27937d29279ab20f3a3650d5b136b5",
+    "svm_C": 0.01,
+    "decision_threshold": 0.0,
+    "label_convention": {
+      "OPEN": 0,
+      "CLOSED": 1
+    },
+    "aggregation_policy": "mean_margin_conflict_guard",
+    "single_eye_policy": "unknown",
+    "conflict_abs_margin": 0.25,
+    "extreme_asymmetry_gap": 2.0
+  },
+  "ear_calibration": {
+    "owner_module": "src/calibration.py",
+    "candidate_id": "C1_geom_closure_reset_rel",
+    "estimator": "blink_filtered_median_ge_0p75_raw_median",
+    "ear_calibration_multiplier": 0.7,
+    "ear_hysteresis_margin": 0.015,
+    "ear_threshold_default": 0.23,
+    "calibration_duration_sec": 3.0,
+    "calibration_max_duration_sec": 10.0,
+    "calibration_min_samples": 25,
+    "calibration_stable_frames": 5,
+    "ear_min_sample": 0.1,
+    "ear_max_sample": 0.65,
+    "max_eye_asym_abs": 0.1,
+    "min_eye_asym_ratio": 0.6,
+    "max_abs_pitch_deg": 25.0,
+    "max_abs_yaw_deg": 25.0,
+    "max_abs_roll_deg": 22.0,
+    "closure_ear_cutoff": 0.12,
+    "closure_reset_sec": 0.45,
+    "min_reliable_base_ear": 0.14,
+    "max_reliable_iqr": 0.12,
+    "min_valid_ratio_in_window": 0.6
+  },
+  "hybrid_fusion": {
+    "owner_module": "src/eye_fusion.py",
+    "candidate_id": "H3a_borderline_d75_m25",
+    "policy": "borderline_margin_aware",
+    "deep_ear_ratio": 0.75,
+    "svm_open_veto_margin": 0.25,
+    "hybrid_use_ear_blink": true,
+    "canonical_blink_owner": "ear_eye_state (when not in alert episode)",
+    "canonical_prolonged_alert_owner": "hybrid_eye_state"
+  },
+  "temporal_detector": {
+    "owner_module": "src/temporal_detector.py",
+    "blink_min_duration_sec": 0.025,
+    "blink_max_duration_sec": 0.6,
+    "prolonged_closure_sec": 1.2,
+    "drowsiness_warning_sec": 2.0,
+    "severe_drowsiness_sec": 4.0,
+    "recovery_open_sec": 0.5,
+    "evidence_cap_sec": 6.0,
+    "evidence_decay_open_rate": 2.0,
+    "evidence_decay_lost_rate": 1.0,
+    "tracking_lost_grace_sec": 0.3
+  },
+  "metric_definitions": {
+    "unknown_penalized_macro_f1": "UNKNOWN on GT=CLOSED counts as FN_closed; UNKNOWN on GT=OPEN counts as FN_open; Macro F1 (penalizing UNKNOWN) = 0.5 * (F1_closed_pen + F1_open_pen).",
+    "closed_recall_including_unknown": "TP / (TP + FN + UNKNOWN_on_GT_CLOSED).",
+    "blink_matching": "1-to-1 greedy max-overlap, tolerance +/-0.15s.",
+    "prolonged_closure_matching": "1-to-1 greedy overlap against canonical alert episodes (_in_alert_episode), tolerance +/-0.50s; separate confirmed_open_false_alarms from yawning_context_alerts and unlabeled_unknown_alerts."
+  },
+  "subject_splits": {
+    "mrl_ir": {
+      "train_subjects": 24,
+      "val_subjects": 8,
+      "locked_test_subjects": 5,
+      "seed": 42
+    },
+    "eyeblink8_talking_face_rgb_daytime": {
+      "dev_subjects": ["EB8_S1", "EB8_S2", "TF_S1"],
+      "locked_test_subjects": ["EB8_S3", "EB8_S4"],
+      "dev_videos": 5,
+      "locked_test_videos": 4,
+      "subject_overlap": 0
+    },
+    "nitymed_fl3d_rgb_night_real_car": {
+      "dev_subjects": ["NIT_S01", "NIT_S02", "NIT_S03", "NIT_S05", "NIT_S07", "NIT_S08", "NIT_S09", "NIT_S11", "NIT_S13", "NIT_S14", "NIT_S17"],
+      "heldout_test_subjects": ["NIT_S04", "NIT_S06", "NIT_S10", "NIT_S12", "NIT_S15", "NIT_S16", "NIT_S18", "NIT_S19"],
+      "dev_videos": 25,
+      "dev_prolonged_events_ge_1p2s": 64,
+      "heldout_test_videos": 19,
+      "heldout_test_prolonged_events_ge_1p2s": 70,
+      "subject_overlap": 0
+    }
+  },
+  "evaluation_protocol_doc": "docs/evaluation/RGB_EVALUATION_PROTOCOL.md"
+}

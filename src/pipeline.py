@@ -532,7 +532,11 @@ def run_baseline_monitor(
                     calibration_progress=cal_progress,
                     calibrated=bool(calibration_profile and calibration_profile.calibrated),
                     calibration_status=(
-                        ("OK" if calibration_profile.calibrated else "FAILED")
+                        (
+                            "OK"
+                            if calibration_profile.calibrated
+                            else ("UNRELIABLE" if calibration_profile.unreliable else "INSUFFICIENT")
+                        )
                         if calibration_profile is not None
                         else None
                     ),

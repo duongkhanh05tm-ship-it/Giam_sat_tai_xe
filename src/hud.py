@@ -192,6 +192,8 @@ def _severity_badge_style(severity_key: str) -> tuple[tuple[int, int, int], tupl
         return SURFACE_CARD, COLOR_L1_YELLOW
     if severity_key == "EYE_UNKNOWN":
         return SURFACE_CARD, COLOR_INFO_AMBER
+    if severity_key == "CALIBRATING":
+        return (20, 95, 165), COLOR_WHITE
     return COLOR_OK, COLOR_WHITE
 
 
@@ -321,11 +323,16 @@ def draw_hud(
     draw_filled_rect(img, 0, 0, w, banner_h, SURFACE_BG, alpha=0.84)
     cv2.line(img, (0, banner_h), (w, banner_h), BORDER_SUBTLE, 1)
 
+    is_calibrating = (
+        (calibration_info is not None and calibration_info.phase != "DONE")
+        or (calibration_progress is not None and calibration_progress < 1.0)
+    )
     status_text, sev_key = resolve_primary_status_vi(
         snapshot.tracking_status,
         snapshot.alert_level,
         snapshot.drowsiness_state,
         eye_state=snapshot.eye_state,
+        calibrating=is_calibrating,
     )
     badge_bg, badge_fg = _severity_badge_style(sev_key)
 
@@ -428,7 +435,7 @@ def draw_hud(
 
     cal_vi = localize_calibration_status(calibration_status, calibrated)
     cal_col = COLOR_OK_BRIGHT if (calibration_status == "OK" or calibrated) else (
-        COLOR_L1_YELLOW if calibration_status == "FAILED" else TEXT_SECONDARY
+        COLOR_L1_YELLOW if calibration_status in ("FAILED", "UNRELIABLE", "INSUFFICIENT") else TEXT_SECONDARY
     )
     tr.draw_text(img, f"EAR: {localize_eye_state(snapshot.ear_eye_state)}", sb_x, cur_y, _eye_state_color(snapshot.ear_eye_state), size=12, bold=True)
     cur_y += 15
@@ -501,14 +508,21 @@ def draw_hud(
         head_col = COLOR_L1_YELLOW if snapshot.head_state == "DISTRACTION_WARNING" else TEXT_SECONDARY
         tr.draw_text(img, head_vi, sb_x, cur_y + 2, head_col, size=10, max_width=bar_w)
 
-    # === 3. CALIBRATION BANNER (when active or failed) ===
+    # === 3. CALIBRATION BANNER (when active, open-eyes prompt, or unreliable/insufficient) ===
     if calibration_info is not None and calibration_info.phase != "DONE":
         pct = int(calibration_info.progress * 100)
-        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 32, (20, 95, 165), alpha=0.90)
+        banner_col = COLOR_INFO_AMBER if calibration_info.phase == "OPEN_EYES_PROMPT" else (20, 95, 165)
+        banner_fg = TEXT_DARK if calibration_info.phase == "OPEN_EYES_PROMPT" else COLOR_WHITE
+        draw_filled_rect(img, sb_w, banner_h, w, banner_h + 32, banner_col, alpha=0.92)
         phase_vi = localize_calibration_phase(calibration_info.phase)
         if calibration_info.phase == "WAITING_FACE":
             cal_msg = (
                 f"{phase_vi}… "
+                f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
+            )
+        elif calibration_info.phase == "OPEN_EYES_PROMPT":
+            cal_msg = (
+                f"{phase_vi} — nhìn thẳng vào camera "
                 f"({calibration_info.elapsed_sec:.1f}/{calibration_info.max_duration_sec:.0f}s)"
             )
         elif calibration_info.phase == "EXTENDING":
@@ -521,7 +535,7 @@ def draw_hud(
                 f"{phase_vi} (nhìn thẳng, mở mắt): {pct}% | "
                 f"{calibration_info.sample_count}/{calibration_info.min_samples} mẫu"
             )
-        tr.draw_text(img, cal_msg, sb_w + 10, banner_h + 7, COLOR_WHITE, size=12, bold=True, max_width=w - sb_w - 16)
+        tr.draw_text(img, cal_msg, sb_w + 10, banner_h + 7, banner_fg, size=12, bold=True, max_width=w - sb_w - 16)
     elif calibration_progress is not None and calibration_progress < 1.0:
         pct = int(calibration_progress * 100)
         draw_filled_rect(img, sb_w, banner_h, w, banner_h + 32, (20, 95, 165), alpha=0.88)
@@ -535,11 +549,12 @@ def draw_hud(
             bold=True,
             max_width=w - sb_w - 16,
         )
-    elif calibration_status == "FAILED":
+    elif calibration_status in ("FAILED", "UNRELIABLE", "INSUFFICIENT"):
         draw_filled_rect(img, sb_w, banner_h, w, banner_h + 30, COLOR_INFO_AMBER, alpha=0.88)
+        tpl_key = "cal_insufficient_banner" if calibration_status == "INSUFFICIENT" else "cal_failed_banner"
         tr.draw_text(
             img,
-            UI_LABELS_VI["cal_failed_banner"].format(thr=snapshot.ear_threshold),
+            UI_LABELS_VI[tpl_key].format(thr=snapshot.ear_threshold),
             sb_w + 10,
             banner_h + 7,
             TEXT_DARK,

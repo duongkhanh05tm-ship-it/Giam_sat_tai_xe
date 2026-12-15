@@ -64,17 +64,22 @@ Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
 
 # DMS-HYBRID-02: Đánh giá độ bền vững trên 25 video NITYMED+FL3D Dev (ban đêm xe thật, nhắm mắt kéo dài & ngáp) + 6 chuỗi Simuletic (mô phỏng)
 .\.venv\Scripts\python.exe -m src.evaluation.run_supplementary_robustness --out artifacts/evaluation/supplementary_robustness_dev.json
+
+# DMS-HYBRID-03: So sánh các ứng viên hiệu chuẩn bền vững C0..C3 cùng H3a đóng băng trên toàn bộ 30 video Dev
+.\.venv\Scripts\python.exe -m src.evaluation.run_calibration_dev_experiments --out artifacts/evaluation/calibration_dev_experiments.json
 ```
 
 ---
 
-## 4b. Nguồn dữ liệu bổ sung đã kiểm định & tách theo Modality (`DMS-HYBRID-02`)
+## 4b. Nguồn dữ liệu bổ sung đã kiểm định & tách theo Modality (`DMS-HYBRID-02` / `DMS-HYBRID-03`)
 1. **`NITYMED` (Nikos Petrellis, CC BY / CC BY-ND 4.0) + `FL3D` (Matjaz Muc, CC BY-SA 4.0) — Modality `RGB_NIGHT_REAL_CAR`:**
-   - `44` video 720p 25 FPS khớp 1-1 (`template correlation = 0.99914` tại đúng chỉ số `0-based`), `19` chủ thể độc lập (`NIT_S01..NIT_S19`, gồm `3` chủ thể đeo kính `NIT_S05`, `NIT_S06`, `NIT_S13`).
-   - Chia tập độc lập chủ thể (`0` overlap): **Dev** (`11` subjects, `25` videos, `82` sự kiện `microsleep >= 1.2s`) và **Held-out Test** (`8` unseen subjects, `19` videos, `52` sự kiện `>= 1.2s`, giữ khóa).
-   - Quy ước nhãn đã xác minh trực quan: `alert -> OPEN`, `microsleep -> CLOSED`, `yawning -> UNKNOWN` (tách riêng làm context slice do có tài xế vừa ngáp vừa mở mắt và có tài xế nhắm mắt khi ngáp).
+   - `44` video 720p 25 FPS khớp 1-1 (`template correlation = 0.99914` tại đúng chỉ số `0-based`; lưu ý: template correlation xác minh căn chỉnh frame vật lý, không thay thế việc kiểm định trực quan chất lượng nhãn).
+   - `19` chủ thể độc lập (`NIT_S01..NIT_S19`, gồm `3` chủ thể đeo kính `NIT_S05`, `NIT_S06`, `NIT_S13`).
+   - Chia tập độc lập chủ thể (`0` overlap): **Dev** (`11` subjects, `25` videos, **`64`** sự kiện `microsleep >= 1.2s`, `0` sự kiện bị loại sau hiệu chuẩn) và **Held-out Test** (`8` unseen subjects, `19` videos, **`70`** sự kiện `>= 1.2s`, giữ khóa).
+   - Quy ước nhãn đã xác minh trực quan: `alert -> OPEN`, `microsleep -> CLOSED`, `yawning -> UNKNOWN` (tách riêng làm context slice; mọi cảnh báo trong lúc ngáp được báo cáo tách biệt với `confirmed_open_false_alarms` trên nền `OPEN` đã xác nhận).
 2. **`Simuletic DMS Free Sample` (CC BY-NC-SA 4.0) — Modality `RGB_SYNTHETIC`:**
    - `6` chuỗi mô phỏng (`168` frames, `dt ~ 0.209s`); chỉ dùng kiểm thử bổ trợ, tuyệt đối không gộp chung số liệu với dữ liệu người thật.
+3. **Đề xuất đóng băng pipeline nhận diện mắt (`configs/eye_recognition_freeze.json`):** Khóa toàn bộ Eye ROI (`R0`), Preprocessing, Frozen SVM (`db0c26d84066fb59...`), Robust Calibration (`C1`), Hybrid Fusion (`H3a`), Temporal Detector, công thức metric có phạt `UNKNOWN` và Subject Splits chờ Project Lead phê duyệt trước khi mở Locked Tests.
 3. **Các nguồn không khả dụng hoặc chưa đạt tiêu chuẩn nhãn/giấy phép:** `DMD` (gated form/JS app, CC BY-NC-ND 4.0), `BP4D/BP4D+/DISFA` (gated academic agreements; DISFA gốc không gán AU7/AU43/AU45), `NTHU-DDD` Kaggle mirror (`license: Unknown`, ảnh crop IR rời không tách eye-state), `UTA-RLDD` Kaggle mirror (`3.04 GB`, upload không chính thức, `CLIP_LEVEL_ONLY`), `DROZY` (`2.46 GB`, IR + KSS clip-level + license agreement).
 
 ---

@@ -49,6 +49,7 @@ ALERT_BANNER_DETAIL_VI: dict[int, str] = {
 
 CALIBRATION_PHASE_VI: dict[str, str] = {
     "WAITING_FACE": "Đang chờ khuôn mặt",
+    "OPEN_EYES_PROMPT": "Vui lòng mở mắt tự nhiên",
     "COLLECTING": "Đang hiệu chuẩn",
     "EXTENDING": "Đang kéo dài hiệu chuẩn",
     "DONE": "Hoàn tất hiệu chuẩn",
@@ -56,7 +57,9 @@ CALIBRATION_PHASE_VI: dict[str, str] = {
 
 CALIBRATION_STATUS_VI: dict[str, str] = {
     "OK": "Hiệu chuẩn thành công",
-    "FAILED": "Hiệu chuẩn chưa thành công",
+    "UNRELIABLE": "Hiệu chuẩn không đáng tin cậy",
+    "INSUFFICIENT": "Chưa đủ dữ liệu hiệu chuẩn",
+    "FAILED": "Hiệu chuẩn không đáng tin cậy",
     "DEFAULT": "Ngưỡng mặc định (thử nghiệm)",
 }
 
@@ -121,7 +124,8 @@ UI_LABELS_VI: dict[str, str] = {
     "margin": "Decision margin",
     "fps": "FPS",
     "shortcuts": "Phím tắt: [Q/ESC] Thoát | [C] Hiệu chuẩn | [F] Toàn màn hình | [V] Viền mắt | [R] Đặt lại",
-    "cal_failed_banner": "Hiệu chuẩn chưa thành công — dùng ngưỡng EAR mặc định ({thr:.3f}). Nhấn [C] để thử lại.",
+    "cal_failed_banner": "Hiệu chuẩn không đáng tin cậy — dùng ngưỡng EAR mặc định ({thr:.3f}). Nhấn [C] để thử lại.",
+    "cal_insufficient_banner": "Chưa đủ dữ liệu hiệu chuẩn — dùng ngưỡng EAR mặc định ({thr:.3f}). Nhấn [C] để thử lại.",
     "tracking_lost_banner": "[?] Mất dấu khuôn mặt — vui lòng nhìn vào camera",
     "black_frame_banner": "[!] Không có hình ảnh camera — kiểm tra nắp che hoặc kết nối",
     "recovering_banner": "[~] Đang phục hồi — mắt đã mở ({sec:.2f}s)",
@@ -149,6 +153,10 @@ def localize_calibration_phase(phase: str) -> str:
 
 
 def localize_calibration_status(status: str | None, calibrated: bool = False) -> str:
+    if status == "UNRELIABLE":
+        return CALIBRATION_STATUS_VI["UNRELIABLE"]
+    if status == "INSUFFICIENT":
+        return CALIBRATION_STATUS_VI["INSUFFICIENT"]
     if status == "FAILED":
         return CALIBRATION_STATUS_VI["FAILED"]
     if status == "OK" or calibrated:
@@ -186,16 +194,19 @@ def resolve_primary_status_vi(
     alert_level: int,
     drowsiness_state: str,
     eye_state: str = "OPEN",
+    calibrating: bool = False,
 ) -> tuple[str, str]:
-    """Return (status_badge_vi, severity_key) prioritizing tracking loss and UNKNOWN over 'Bình thường'.
+    """Return (status_badge_vi, severity_key) prioritizing tracking loss, calibration & UNKNOWN over 'Bình thường'.
 
     severity_key is one of:
-    'L3' | 'L2' | 'L1' | 'RECOVERING' | 'CAMERA_BLACK' | 'TRACKING_LOST' | 'EYE_UNKNOWN' | 'L0'.
+    'L3' | 'L2' | 'L1' | 'RECOVERING' | 'CAMERA_BLACK' | 'TRACKING_LOST' | 'CALIBRATING' | 'EYE_UNKNOWN' | 'L0'.
     """
     if tracking_status == "CAMERA_BLACK_FRAME":
         return TRACKING_STATUS_VI["CAMERA_BLACK_FRAME"], "CAMERA_BLACK"
     if tracking_status != "TRACKING_OK":
         return TRACKING_STATUS_VI["TRACKING_LOST"], "TRACKING_LOST"
+    if calibrating:
+        return CALIBRATION_PHASE_VI["COLLECTING"], "CALIBRATING"
     if alert_level >= 3:
         return f"L3: {ALERT_LEVEL_VI[3]}", "L3"
     if alert_level == 2 or drowsiness_state == "DROWSINESS_WARNING":
