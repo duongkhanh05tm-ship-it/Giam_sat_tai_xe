@@ -25,6 +25,7 @@ data/raw/
 data/processed/
 data/local_rgb/
 data/external_rgb/
+data/external_ir/
 data/manifests/*.csv
 *.zip
 *.tar

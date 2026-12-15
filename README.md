@@ -2,15 +2,14 @@
 
 Bài báo cáo kết thúc học phần **Học máy** — Ứng dụng thị giác máy tính trong phát hiện, cảnh báo trạng thái ngủ gật và mất tập trung của tài xế.
 
-> **Trạng thái hiện tại (`DMS-HYBRID-01`, nhánh `dms-hybrid-01`, checkpoint `DMS_HYBRID_01_READY_FOR_REVIEW`):**
+> **Trạng thái hiện tại (`DMS-HYBRID-02`, nhánh `dms-hybrid-02`, checkpoint `DMS_HYBRID_02_READY_FOR_REVIEW`):**
 > - **EAR Computer Vision Baseline (`DMS-BASE-03`, `b0835ea`):** MediaPipe Tasks API (`FaceLandmarker`), adaptive calibration (tối đa `10` giây, phím `C`), cảnh báo 3 cấp (`1.2s / 2.0s / 4.0s`), recovery `0.5s`, phát hiện frame đen và cửa sổ OpenCV resize/maximize/fullscreen giữ tỷ lệ.
 > - **Mô hình HOG + Linear SVM đóng băng (`DMS-ML-02`, `0cdcc50`):** Huấn luyện trên MRL Eye Dataset (gần hồng ngoại IR — `59,506` Train / `12,654` Val), Locked Test (`12,667` ảnh / `5` subjects): `Accuracy = 85.03%`, `Macro F1 = 0.8500`, `CLOSED Recall = 79.28%`, `ROC-AUC = 0.9334`. **Các số liệu này thuộc ảnh IR, không đồng nhất với hiệu năng webcam RGB.**
 > - **Tích hợp SVM thời gian thực & UX (`DMS-ML-03` / `DMS-ML-03B`, `06f2410`):** Cắt Eye ROI giải phẫu, nạp mô hình đóng băng 1 lần có xác minh SHA-256, âm thanh 3 cấp kéo dài trên 1 worker duy nhất, Việt hóa HUD Unicode sắc nét, bộ khởi chạy Windows tối giản (`setup.bat`, `run.bat`).
-> - **Đánh giá RGB công khai & cải tiến EAR A3 (`DMS-ML-04`, `5da9713`):** Tích hợp **Eyeblink8** & **Talking Face** (GPL-3.0, lưu cục bộ trong `data/external_rgb/` gitignored, tách độc lập chủ thể Dev `3` subjects / `5` videos vs Locked Test `2` unseen subjects / `4` videos — chỉ kiểm kê annotation Locked Test, không inference/tuning). Sửa lỗi Sticky CLOSED (`A3`: `_robust_open_eye_median`, `mult=0.70`, `hyst=0.015`) nâng EAR `Macro F1` từ `0.7096 -> 0.8299` (**tăng `12.03` điểm phần trăm**), giảm `OPEN FPR` `6.58% -> 2.62%`, giảm cảnh báo nhầm `L1` `40 -> 15`, giữ nguyên ROI `padding_scale=1.60` (`R0`).
-> - **Hợp nhất EAR + HOG/SVM dựa trên bằng chứng (`DMS-HYBRID-01`):**
->   - Xây dựng một module hợp nhất duy nhất (`src/eye_fusion.py`) dùng chung giữa runtime và offline evaluator (`--mode hybrid`, giữ nguyên mặc định `run.bat` chờ nghiệm thu).
->   - Ứng viên được chọn trên 5/5 video Dev (`H3a_borderline_d75_m25`: `borderline_margin_aware`, `deep_ear_ratio=0.75`, `svm_open_veto_margin=0.25`, giữ EAR đếm chớp mắt): nâng `Macro F1` từ `0.8298 -> 0.9384` (**`+10.86` điểm phần trăm** so với EAR A3; `+5.23` điểm phần trăm so với SVM R0), `Valid coverage = 99.47%`, `CLOSED Recall = 97.96%`, giảm `OPEN FPR` `2.62% -> 0.67%`, giảm cảnh báo nhầm `L1` `15 -> 2` (`-86.7%`), giảm `Sticky CLOSED` `662 -> 69` (`-89.6%`), giữ `Blink F1 = 0.8964`.
->   - Sửa đồng bộ màu thanh EAR trên HUD theo ngưỡng hysteresis đóng/mở (khắc phục mâu thuẫn Case E), hiển thị ngưỡng đóng/mở EAR trong chế độ debug và không hiển thị `UNKNOWN` là `"Bình thường"`.
+> - **Đánh giá RGB công khai & cải tiến EAR A3 (`DMS-ML-04`, `5da9713`):** Tích hợp **Eyeblink8** & **Talking Face** (GPL-3.0, lưu cục bộ trong `data/external_rgb/` gitignored, tách độc lập chủ thể Dev `3` subjects / `5` videos vs Locked Test `2` unseen subjects / `4` videos — chỉ kiểm kê annotation Locked Test, không inference/tuning). Sửa lỗi Sticky CLOSED (`A3`) nâng EAR `Macro F1` từ `0.7096 -> 0.8299` (**tăng `12.03` điểm phần trăm**), giảm `OPEN FPR` `6.58% -> 2.62%`, giữ nguyên ROI `padding_scale=1.60` (`R0`).
+> - **Hợp nhất EAR + HOG/SVM (`DMS-HYBRID-01`, `7d8afb1`) & Kiểm chứng độ bền vững trên dữ liệu bổ sung (`DMS-HYBRID-02`):**
+>   - `H3a` (`src/eye_fusion.py`, `borderline_margin_aware`, `deep_ear_ratio=0.75`, `svm_open_veto_margin=0.25`, giữ EAR đếm chớp mắt): trên `Eyeblink8+TalkingFace Dev` đạt `Macro F1 = 0.9384` (`+10.86` pp so với EAR A3), `FA L1 = 2` (`-86.7%`), `Blink F1 = 0.8964`.
+>   - Bổ sung kiểm chứng trên **`NITYMED + FL3D Dev`** (`RGB_NIGHT_REAL_CAR`, `11` chủ thể / `25` video xe thật ban đêm, `64` sự kiện nhắm mắt kéo dài `>= 1.2s` sau hiệu chuẩn, kèm nhóm đeo kính & ngữ cảnh ngáp) và **`Simuletic DMS`** (`RGB_SYNTHETIC`, `6` chuỗi / `168` frames): `H3a` giữ vững vị thế vượt trội (`Macro F1 Cov = 0.9284`, `Macro F1 Pen UNK = 0.9174`, `OPEN FPR = 4.07%` giảm `48.7%` so với EAR A3, `FA/min = 1.10` giảm `37.0%`, `Prolonged Recall = 90.6%` (`58/64`, nhóm đeo kính `18/19 = 94.7%`), `Detection Delay = 1.16s`, `Recovery Delay = 0.00s`; trên Simuletic `Macro F1 Cov = 1.0000`, `OPEN FPR = 0.0%`). **Giữ nguyên `H3a` đóng băng**, chưa mở Locked RGB Test và chưa đổi `run.bat` mặc định chờ Project Lead duyệt.
 
 ---
 
@@ -126,9 +125,11 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 .\.venv\Scripts\python.exe -m src.evaluation.run_external_rgb_experiments --out artifacts/evaluation/external_rgb_dev_experiments.json
 # DMS-HYBRID-01: So sánh H0 (EAR A3) vs H1 (SVM R0) vs H2/H3/H4 (Hybrid Fusion) trên 5 video DEV
 .\.venv\Scripts\python.exe -m src.evaluation.run_hybrid_dev_experiments --out artifacts/evaluation/hybrid_dev_experiments.json
+# DMS-HYBRID-02: Kiểm chứng độ bền vững trên NITYMED+FL3D Dev (nhắm mắt kéo dài & ngáp) và Simuletic DMS
+.\.venv\Scripts\python.exe -m src.evaluation.run_supplementary_robustness --out artifacts/evaluation/supplementary_robustness_dev.json
 ```
 
-### 4. Chạy toàn bộ kiểm thử tự động (97 tests)
+### 4. Chạy toàn bộ kiểm thử tự động (101 tests)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
@@ -146,8 +147,8 @@ Các ngưỡng thời lượng nhắm mắt liên tục (`1.2s / 2.0s / 4.0s`) v
 - `src/hud.py` & `src/pipeline.py`: Giao diện HUD tối tương phản cao theo phân cấp thông tin (nhãn trạng thái + màu ngữ nghĩa + số monospace ổn định khung hình) và vòng lặp giám sát chính.
 - `src/face_landmarker.py`, `src/video_source.py`, `src/face_metrics.py`, `src/calibration.py`, `src/temporal_detector.py`, `src/session_logger.py`: Nền tảng Computer Vision theo quy tắc R01–R08.
 - `src/eye_preprocessing.py`, `src/eye_roi.py`, `src/svm_eye_classifier.py`, `src/eye_fusion.py`, `src/ml_data/`, `src/ml/`: Pipeline dữ liệu MRL, huấn luyện HOG + Linear SVM đóng băng, suy luận thời gian thực và bộ hợp nhất chuẩn duy nhất Hybrid EAR + SVM (`DMS-HYBRID-01`).
-- `src/evaluation/`: `external_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py` (thực nghiệm Dev tái lập dùng chung `HybridEyeStateFusion`), `rgb_eval.py` & `rgb_annotator.py` (công cụ tùy chọn).
-- `tests/`: **97 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 + `9` DMS-HYBRID-01 prolonged-closure safety & runtime parity).
+- `src/evaluation/`: `external_rgb_adapter.py`, `supplementary_rgb_adapter.py`, `run_external_rgb_experiments.py`, `run_hybrid_dev_experiments.py`, `run_supplementary_robustness.py`, `rgb_eval.py` & `rgb_annotator.py`.
+- `tests/`: **101 automated tests** (`34` baseline + `5` MRL dataset + `7` ML training + `6` real-time SVM + `21` audio/concurrency/localization/HUD/Windows launcher + `15` DMS-ML-04 + `9` DMS-HYBRID-01 + `4` DMS-HYBRID-02 supplementary adapters & UNKNOWN-penalized metrics).
 
 ---
 

@@ -61,7 +61,21 @@ Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
 
 # DMS-HYBRID-01: So sánh H0 (EAR A3) vs H1 (SVM R0) vs H2/H3/H4 (Hybrid Fusion) trên 5 video DEV
 .\.venv\Scripts\python.exe -m src.evaluation.run_hybrid_dev_experiments --out artifacts/evaluation/hybrid_dev_experiments.json
+
+# DMS-HYBRID-02: Đánh giá độ bền vững trên 25 video NITYMED+FL3D Dev (ban đêm xe thật, nhắm mắt kéo dài & ngáp) + 6 chuỗi Simuletic (mô phỏng)
+.\.venv\Scripts\python.exe -m src.evaluation.run_supplementary_robustness --out artifacts/evaluation/supplementary_robustness_dev.json
 ```
+
+---
+
+## 4b. Nguồn dữ liệu bổ sung đã kiểm định & tách theo Modality (`DMS-HYBRID-02`)
+1. **`NITYMED` (Nikos Petrellis, CC BY / CC BY-ND 4.0) + `FL3D` (Matjaz Muc, CC BY-SA 4.0) — Modality `RGB_NIGHT_REAL_CAR`:**
+   - `44` video 720p 25 FPS khớp 1-1 (`template correlation = 0.99914` tại đúng chỉ số `0-based`), `19` chủ thể độc lập (`NIT_S01..NIT_S19`, gồm `3` chủ thể đeo kính `NIT_S05`, `NIT_S06`, `NIT_S13`).
+   - Chia tập độc lập chủ thể (`0` overlap): **Dev** (`11` subjects, `25` videos, `82` sự kiện `microsleep >= 1.2s`) và **Held-out Test** (`8` unseen subjects, `19` videos, `52` sự kiện `>= 1.2s`, giữ khóa).
+   - Quy ước nhãn đã xác minh trực quan: `alert -> OPEN`, `microsleep -> CLOSED`, `yawning -> UNKNOWN` (tách riêng làm context slice do có tài xế vừa ngáp vừa mở mắt và có tài xế nhắm mắt khi ngáp).
+2. **`Simuletic DMS Free Sample` (CC BY-NC-SA 4.0) — Modality `RGB_SYNTHETIC`:**
+   - `6` chuỗi mô phỏng (`168` frames, `dt ~ 0.209s`); chỉ dùng kiểm thử bổ trợ, tuyệt đối không gộp chung số liệu với dữ liệu người thật.
+3. **Các nguồn không khả dụng hoặc chưa đạt tiêu chuẩn nhãn/giấy phép:** `DMD` (gated form/JS app, CC BY-NC-ND 4.0), `BP4D/BP4D+/DISFA` (gated academic agreements; DISFA gốc không gán AU7/AU43/AU45), `NTHU-DDD` Kaggle mirror (`license: Unknown`, ảnh crop IR rời không tách eye-state), `UTA-RLDD` Kaggle mirror (`3.04 GB`, upload không chính thức, `CLIP_LEVEL_ONLY`), `DROZY` (`2.46 GB`, IR + KSS clip-level + license agreement).
 
 ---
 
