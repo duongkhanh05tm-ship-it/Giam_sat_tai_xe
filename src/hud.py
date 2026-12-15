@@ -33,6 +33,7 @@ from src.localization import (
     localize_calibration_status,
     localize_eye_state,
     localize_head_state,
+    localize_hybrid_reason,
     localize_mode,
     localize_roi_quality,
     localize_tracking_status,
@@ -189,6 +190,8 @@ def _severity_badge_style(severity_key: str) -> tuple[tuple[int, int, int], tupl
         return COLOR_INFO_AMBER, TEXT_DARK
     if severity_key == "TRACKING_LOST":
         return SURFACE_CARD, COLOR_L1_YELLOW
+    if severity_key == "EYE_UNKNOWN":
+        return SURFACE_CARD, COLOR_INFO_AMBER
     return COLOR_OK, COLOR_WHITE
 
 
@@ -319,7 +322,10 @@ def draw_hud(
     cv2.line(img, (0, banner_h), (w, banner_h), BORDER_SUBTLE, 1)
 
     status_text, sev_key = resolve_primary_status_vi(
-        snapshot.tracking_status, snapshot.alert_level, snapshot.drowsiness_state
+        snapshot.tracking_status,
+        snapshot.alert_level,
+        snapshot.drowsiness_state,
+        eye_state=snapshot.eye_state,
     )
     badge_bg, badge_fg = _severity_badge_style(sev_key)
 
@@ -394,27 +400,71 @@ def draw_hud(
     cv2.line(img, (sb_x, cur_y), (sb_x + bar_w, cur_y), BORDER_SUBTLE, 1)
     cur_y += 8
 
-    # Group B: EAR & MAR Technical Metrics
+    # Group B: Hybrid (when active), EAR & MAR Technical Metrics
+    if snapshot.active_mode == "hybrid":
+        tr.draw_text(
+            img,
+            f"Hybrid: {localize_eye_state(snapshot.eye_state)}",
+            sb_x,
+            cur_y,
+            _eye_state_color(snapshot.eye_state),
+            size=12,
+            bold=True,
+            max_width=bar_w,
+        )
+        cur_y += 16
+        if snapshot.hybrid_reason and (snapshot.hybrid_disagreement or snapshot.eye_state == "UNKNOWN"):
+            reason_vi = localize_hybrid_reason(snapshot.hybrid_reason)
+            tr.draw_text(
+                img,
+                f"{UI_LABELS_VI['hybrid_reason']}: {reason_vi}",
+                sb_x,
+                cur_y,
+                COLOR_INFO_AMBER,
+                size=10,
+                max_width=bar_w,
+            )
+            cur_y += 14
+
     cal_vi = localize_calibration_status(calibration_status, calibrated)
     cal_col = COLOR_OK_BRIGHT if (calibration_status == "OK" or calibrated) else (
         COLOR_L1_YELLOW if calibration_status == "FAILED" else TEXT_SECONDARY
     )
-    tr.draw_text(img, f"EAR: {localize_eye_state(snapshot.ear_eye_state)}", sb_x, cur_y, TEXT_PRIMARY, size=12, bold=True)
-    cur_y += 16
-    tr.draw_text(img, cal_vi, sb_x, cur_y, cal_col, size=10, max_width=bar_w)
-    cur_y += 28
+    tr.draw_text(img, f"EAR: {localize_eye_state(snapshot.ear_eye_state)}", sb_x, cur_y, _eye_state_color(snapshot.ear_eye_state), size=12, bold=True)
+    cur_y += 15
+    ear_open_thr = (
+        snapshot.ear_open_threshold
+        if snapshot.ear_open_threshold > 0.0
+        else snapshot.ear_threshold
+    )
+    if debug_roi:
+        tr.draw_text(
+            img,
+            f"Đóng {snapshot.ear_threshold:.3f} | Mở {ear_open_thr:.3f}",
+            sb_x,
+            cur_y,
+            cal_col,
+            size=10,
+            mono=True,
+            max_width=bar_w,
+        )
+    else:
+        tr.draw_text(img, cal_vi, sb_x, cur_y, cal_col, size=10, max_width=bar_w)
+    cur_y += 26
 
-    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_left"], snapshot.ear_left, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
-    cur_y += 28
-    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_right"], snapshot.ear_right, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
-    cur_y += 28
-    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_avg"], snapshot.ear_avg, 0.0, 0.45, snapshot.ear_threshold, False, bar_w, 9, tr)
-    cur_y += 28
+    # Match EAR bar color polarity to active hysteresis threshold (fixes Case E green-bar-while-CLOSED mismatch)
+    ear_bar_thr = ear_open_thr if snapshot.ear_eye_state == "CLOSED" else snapshot.ear_threshold
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_left"], snapshot.ear_left, 0.0, 0.45, ear_bar_thr, False, bar_w, 9, tr)
+    cur_y += 26
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_right"], snapshot.ear_right, 0.0, 0.45, ear_bar_thr, False, bar_w, 9, tr)
+    cur_y += 26
+    draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["ear_avg"], snapshot.ear_avg, 0.0, 0.45, ear_bar_thr, False, bar_w, 9, tr)
+    cur_y += 26
     draw_metric_bar(img, sb_x, cur_y, UI_LABELS_VI["mar"], snapshot.mar, 0.0, 1.20, mar_threshold, True, bar_w, 9, tr)
-    cur_y += 18
+    cur_y += 16
 
     # Group C: SVM Diagnostic Block (raw signed margin, NEVER % confidence)
-    show_svm = (snapshot.active_mode == "svm") or compare_mode or bool(snapshot.svm_agg_label)
+    show_svm = (snapshot.active_mode in ("svm", "hybrid")) or compare_mode or bool(snapshot.svm_agg_label)
     if show_svm and (cur_y + 74) < (h - footer_h):
         cv2.line(img, (sb_x, cur_y), (sb_x + bar_w, cur_y), BORDER_SUBTLE, 1)
         cur_y += 7

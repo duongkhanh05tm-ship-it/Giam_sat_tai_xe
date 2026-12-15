@@ -97,7 +97,7 @@ class BaselineConfig:
     log_dir: str = "logs"
 
     # Real-time SVM & Eye ROI settings (DMS-ML-03; experimental defaults)
-    detection_mode: str = "ear"  # "ear" | "svm"
+    detection_mode: str = "ear"  # "ear" | "svm" | "hybrid"
     svm_model_path: str = "models/eye_state_svm.joblib"
     svm_metadata_path: str = "models/eye_state_svm.metadata.json"
     svm_verify_sha256: bool = True
@@ -110,6 +110,13 @@ class BaselineConfig:
     roi_enable_roll_alignment: bool = True
     roi_min_size_px: int = 16
     roi_max_oob_ratio: float = 0.12
+
+    # Hybrid EAR + Frozen SVM fusion settings (DMS-HYBRID-01; frozen Dev-selected H3a)
+    hybrid_policy: str = "borderline_margin_aware"
+    hybrid_deep_ear_ratio: float = 0.75
+    hybrid_svm_open_veto_margin: float = 0.25
+    hybrid_temporal_open_confirm_frames: int = 3
+    hybrid_use_ear_blink: bool = True
 
     def validate(self) -> None:
         """Validate numeric ranges and invariants."""
@@ -158,8 +165,30 @@ class BaselineConfig:
         if self.alert_cooldown_sec < 0.0:
             raise ValueError("alert_cooldown_sec must be >= 0")
         self._validate_audio_config()
-        if self.detection_mode not in ("ear", "svm"):
-            raise ValueError(f"detection_mode must be 'ear' or 'svm', got {self.detection_mode!r}")
+        if self.detection_mode not in ("ear", "svm", "hybrid"):
+            raise ValueError(
+                f"detection_mode must be 'ear', 'svm', or 'hybrid', got {self.detection_mode!r}"
+            )
+        if self.hybrid_policy not in (
+            "agreement_aware",
+            "borderline_margin_aware",
+            "temporal_consistency_aware",
+        ):
+            raise ValueError(f"Invalid hybrid_policy={self.hybrid_policy!r}")
+        if not (0.30 <= float(self.hybrid_deep_ear_ratio) <= 1.0):
+            raise ValueError(
+                f"hybrid_deep_ear_ratio must be in [0.30, 1.0], got {self.hybrid_deep_ear_ratio}"
+            )
+        if not (0.0 <= float(self.hybrid_svm_open_veto_margin) <= 5.0):
+            raise ValueError(
+                "hybrid_svm_open_veto_margin must be in [0.0, 5.0], "
+                f"got {self.hybrid_svm_open_veto_margin}"
+            )
+        if not (1 <= int(self.hybrid_temporal_open_confirm_frames) <= 30):
+            raise ValueError(
+                "hybrid_temporal_open_confirm_frames must be in [1, 30], "
+                f"got {self.hybrid_temporal_open_confirm_frames}"
+            )
         if not (1.0 <= self.roi_padding_scale <= 3.0):
             raise ValueError(f"roi_padding_scale must be in [1.0, 3.0], got {self.roi_padding_scale}")
         if self.roi_min_size_px < 8:

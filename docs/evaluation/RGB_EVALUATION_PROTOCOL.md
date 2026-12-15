@@ -15,11 +15,13 @@
 | **DMD** (Vicomtech) | `https://dmd.vicomtech.org/` | Gated academic registration | Nhiều GB | Multi-camera driver videos | Cần đăng ký học thuật + tài khoản Box | **BỎ QUA** (gated & dung lượng lớn) |
 | **YawDD** | Abtahi et al., 2014 | Academic | `~4.9 GB` | Dash/mirror clips | Chủ yếu nhãn ngáp mức clip, thiếu nhãn frame eye-state/blink | **BỎ QUA** (dung lượng lớn, không có GT mắt theo frame) |
 
-> **Lưu ý về bản quyền & tái sử dụng:** Toàn bộ video và file `.tag` gốc của **Eyeblink8** và **Talking Face** được giữ nguyên bản dưới `data/external_rgb/` và bị `.gitignore` (không commit vào mã nguồn chính, không sao chép code GPL vào `src/`). Dự án chỉ viết adapter đọc định dạng dữ liệu thuần Python (`src/evaluation/external_rgb_adapter.py`).
+> **Lưu ý về bản quyền & phạm vi phân phối dữ liệu:** Toàn bộ video và file `.tag` gốc của **Eyeblink8** và **Talking Face** thuộc giấy phép **GPL-3.0**, chỉ được lưu cục bộ trong `data/external_rgb/` (đã nằm trong `.gitignore`) để chạy đánh giá; tuyệt đối **không** đóng gói hay phân phối lại tệp video/annotation GPL trong mã nguồn dự án và **không** sao chép mã nguồn GPL vào `src/`. Tương tự, **MRL Eye Dataset** không công bố giấy phép nguồn mở SPDX chuẩn nên không được phân phối lại trong repository. Dự án chỉ giữ adapter đọc định dạng dữ liệu thuần Python (`src/evaluation/external_rgb_adapter.py`).
 
 ---
 
 ## 2. Quy ước tách Dev / Locked Test độc lập chủ thể (`0` subject overlap)
+
+> **Phân biệt kiểm kê annotation với đánh giá/tuning:** Trong `DMS-ML-04`, dự án chỉ đọc tệp `.tag` metadata của Locked Test để **kiểm kê số frame, số blink và xác minh 0 trùng chủ thể** (`verify_subject_disjoint_split()`). Tuyệt đối **không** chạy suy luận MediaPipe/SVM, không tính chỉ số và không dùng Locked Test để lựa chọn tham số ROI, calibration hay luật Hybrid Fusion.
 
 Định nghĩa cứng tại `EXTERNAL_RGB_REGISTRY` trong `src/evaluation/external_rgb_adapter.py`:
 
@@ -41,16 +43,24 @@
 
 ### 3.2. Tình huống KHÔNG có ground truth trong Eyeblink8 & Talking Face (báo cáo trung thực)
 Tuyệt đối **không tạo ground truth giả** cho các tình huống sau:
-- **Nhắm mắt kéo dài (`>= 1.2s`):** `0` sự kiện trong toàn bộ 9 video (thời lượng `C` liên tục dài nhất trong tập là `0.80s`). Do đó mọi cảnh báo `L1/L2/L3` phát sinh trên Eyeblink8 & Talking Face là **cảnh báo nhầm (False Alarm)**, còn **Prolonged Closure Recall / Detection Delay / Recovery Delay** chỉ có thể kiểm chứng thực tế qua webcam trực tiếp hoặc bộ dữ liệu có nhãn buồn ngủ kéo dài.
+- **Nhắm mắt kéo dài (`>= 1.2s`):** `0` sự kiện trong toàn bộ 9 video (thời lượng `C` liên tục dài nhất trong tập là `0.80s`). Do đó mọi cảnh báo `L1/L2/L3` phát sinh trên Eyeblink8 & Talking Face là **cảnh báo nhầm (False Alarm)**, còn **Prolonged Closure Recall / Detection Delay / Recovery Delay** trên video thật chưa được xác minh bằng hai bộ dữ liệu này (chỉ kiểm chứng bằng synthetic regression tests trong `tests/test_dms_hybrid_01.py` và kiểm thử webcam trực tiếp).
 - **Híp mắt (`squint`), ngáp (`yawn`), góc đầu cực đoan (`head_pose`) và mất dấu dài (`tracking_loss`, `NF=0`):** Không có nhãn ngữ cảnh riêng trong `.tag`.
+- **Nguồn RGB có nhãn nhắm mắt kéo dài / buồn ngủ tham khảo cho nghiên cứu mở rộng sau học phần (không tải trong `DMS-HYBRID-01`):**
+  - **NTHU-DDD:** Dữ liệu RGB + IR (~36 chủ thể) có nhãn `drowsy` và `eye_state` theo từng frame; yêu cầu đơn đăng ký học thuật.
+  - **DMD (Vicomtech):** Dữ liệu đa camera trong khoang lái có nhãn `eyes_state` & `drowsiness` theo thời gian; yêu cầu đăng ký học thuật + tài khoản Box, dung lượng nhiều GB.
+  - **UTA-RLDD:** ~60 chủ thể quay video mức cảnh giác/buồn ngủ (nhãn mức clip ~10 phút, cần yêu cầu truy cập học thuật).
+  - **DROZY (ULg):** Đa phương thức EEG + video IR; yêu cầu phê duyệt truy cập học thuật.
 
 ---
 
 ## 4. Lệnh chạy thực nghiệm trên tập Dev công khai
 
 ```powershell
-# Chạy toàn bộ đánh giá baseline & so sánh ứng viên trên 5 video DEV (tuyệt đối không đọc Locked Test)
+# DMS-ML-04: Đánh giá baseline EAR vs Frozen SVM & ROI candidates trên 5 video DEV (không đọc Locked Test)
 .\.venv\Scripts\python.exe -m src.evaluation.run_external_rgb_experiments --out artifacts/evaluation/external_rgb_dev_experiments.json
+
+# DMS-HYBRID-01: So sánh H0 (EAR A3) vs H1 (SVM R0) vs H2/H3/H4 (Hybrid Fusion) trên 5 video DEV
+.\.venv\Scripts\python.exe -m src.evaluation.run_hybrid_dev_experiments --out artifacts/evaluation/hybrid_dev_experiments.json
 ```
 
 ---

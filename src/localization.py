@@ -77,6 +77,25 @@ ROI_QUALITY_VI: dict[str, str] = {
     "LOW_SHARP": "Hơi mờ",
 }
 
+HYBRID_REASON_VI: dict[str, str] = {
+    "AGREE_OPEN": "EAR & SVM đồng thuận mở",
+    "AGREE_CLOSED": "EAR & SVM đồng thuận nhắm",
+    "AGREE_CLOSED_DEEP": "Nhắm sâu — đồng thuận",
+    "AGREE_CLOSED_BORDERLINE": "Cận ngưỡng — đồng thuận nhắm",
+    "EAR_OPEN_SVM_UNKNOWN": "EAR mở (SVM chưa rõ)",
+    "DISAGREE_EAR_OPEN_SVM_CLOSED": "Bất đồng: giữ EAR mở",
+    "DEEP_EAR_OVERRIDES_SVM_OPEN": "EAR nhắm sâu (giữ an toàn)",
+    "DEEP_EAR_CLOSED_SVM_UNKNOWN": "EAR nhắm sâu (SVM chưa rõ)",
+    "BORDERLINE_EAR_MODERATED_SVM_OPEN": "Cận ngưỡng: SVM xác nhận mở",
+    "BORDERLINE_EAR_MODERATED_SVM_OPEN_STABLE": "Cận ngưỡng: SVM mở ổn định",
+    "BORDERLINE_EAR_SVM_OPEN_PENDING": "Cận ngưỡng: chờ SVM ổn định",
+    "BORDERLINE_EAR_WEAK_SVM_OPEN": "Bất đồng yếu -> Không xác định",
+    "BORDERLINE_EAR_SVM_UNKNOWN": "Cận ngưỡng & SVM chưa rõ",
+    "DISAGREE_EAR_CLOSED_SVM_OPEN": "Bất đồng EAR/SVM -> Chưa rõ",
+    "EAR_CLOSED_SVM_UNKNOWN": "EAR nhắm & SVM chưa rõ",
+    "EAR_UNKNOWN": "EAR không xác định",
+}
+
 # Reusable UI field labels (Section 7.1)
 UI_LABELS_VI: dict[str, str] = {
     "app_title": APP_TITLE_VI,
@@ -90,6 +109,8 @@ UI_LABELS_VI: dict[str, str] = {
     "svm_agg": "Kết quả SVM",
     "svm_left": "SVM mắt trái",
     "svm_right": "SVM mắt phải",
+    "hybrid_state": "Trạng thái Hybrid",
+    "hybrid_reason": "Lý do",
     "roi_quality": "Chất lượng vùng mắt",
     "debug_eye_rois": "Vùng ảnh mắt",
     "recovering": "Đang phục hồi",
@@ -144,8 +165,16 @@ def localize_roi_quality(quality_code: str) -> str:
     return ", ".join(parts)
 
 
+def localize_hybrid_reason(reason_code: str) -> str:
+    if not reason_code:
+        return ""
+    return HYBRID_REASON_VI.get(reason_code, reason_code)
+
+
 def localize_mode(active_mode: str, compare_mode: bool = False) -> str:
     base = active_mode.upper()
+    if base == "HYBRID":
+        return "HYBRID (EAR + SVM)"
     if compare_mode:
         other = "SVM" if base == "EAR" else "EAR"
         return f"{base} (So sánh +{other})"
@@ -156,10 +185,12 @@ def resolve_primary_status_vi(
     tracking_status: str,
     alert_level: int,
     drowsiness_state: str,
+    eye_state: str = "OPEN",
 ) -> tuple[str, str]:
-    """Return (status_badge_vi, severity_key) prioritizing tracking loss over 'Bình thường'.
+    """Return (status_badge_vi, severity_key) prioritizing tracking loss and UNKNOWN over 'Bình thường'.
 
-    severity_key is one of: 'L3' | 'L2' | 'L1' | 'RECOVERING' | 'CAMERA_BLACK' | 'TRACKING_LOST' | 'L0'.
+    severity_key is one of:
+    'L3' | 'L2' | 'L1' | 'RECOVERING' | 'CAMERA_BLACK' | 'TRACKING_LOST' | 'EYE_UNKNOWN' | 'L0'.
     """
     if tracking_status == "CAMERA_BLACK_FRAME":
         return TRACKING_STATUS_VI["CAMERA_BLACK_FRAME"], "CAMERA_BLACK"
@@ -173,4 +204,6 @@ def resolve_primary_status_vi(
         return f"L1: {ALERT_LEVEL_VI[1]}", "L1"
     if drowsiness_state == "RECOVERING":
         return DROWSINESS_STATE_VI["RECOVERING"], "RECOVERING"
+    if eye_state == "UNKNOWN":
+        return "Mắt: Không xác định", "EYE_UNKNOWN"
     return f"L0: {ALERT_LEVEL_VI[0]}", "L0"

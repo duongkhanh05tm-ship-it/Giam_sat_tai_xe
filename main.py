@@ -45,9 +45,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=("ear", "svm"),
+        choices=("ear", "svm", "hybrid"),
         default="ear",
-        help="Active eye-state detection mode controlling alerts: 'ear' (baseline) or 'svm' (frozen HOG+LinearSVC)",
+        help="Active eye-state detection mode controlling alerts: 'ear' (baseline), 'svm' (frozen HOG+LinearSVC), or 'hybrid' (EAR+SVM fusion)",
     )
     parser.add_argument(
         "--compare",

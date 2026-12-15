@@ -28,6 +28,7 @@ import math
 from typing import Optional
 
 from src.config import BaselineConfig
+from src.eye_fusion import HybridEyeStateFusion, HybridFusionConfig
 
 
 @dataclass
@@ -46,7 +47,7 @@ class FrameMetricsInput:
     # Extension hooks for ML integration (DMS-ML-03; remain default/None in EAR mode):
     svm_decision_score: Optional[float] = None
     svm_eye_label: Optional[int] = None
-    active_mode: str = "ear"                     # "ear" | "svm"
+    active_mode: str = "ear"                     # "ear" | "svm" | "hybrid"
     external_eye_state: Optional[str] = None     # "OPEN" | "CLOSED" | "UNKNOWN" (when active_mode="svm")
     svm_left_label: str = ""
     svm_right_label: str = ""
@@ -60,6 +61,11 @@ class FrameMetricsInput:
     roi_reason_left: str = ""
     roi_reason_right: str = ""
     svm_infer_ms: Optional[float] = None
+    # DMS-HYBRID-01 diagnostic fields (default empty in ear/svm modes for full backward compatibility)
+    hybrid_reason: str = ""
+    hybrid_ear_zone: str = ""
+    hybrid_disagreement: bool = False
+    ear_open_threshold: float = 0.0
 
 
 @dataclass
@@ -104,6 +110,11 @@ class DriverStateSnapshot:
     roi_reason_left: str = ""
     roi_reason_right: str = ""
     svm_infer_ms: Optional[float] = None
+    # DMS-HYBRID-01 diagnostic fields (default empty in ear/svm modes for full backward compatibility)
+    hybrid_reason: str = ""
+    hybrid_ear_zone: str = ""
+    hybrid_disagreement: bool = False
+    ear_open_threshold: float = 0.0
 
 
 class DriverTemporalAnalyzer:
@@ -114,15 +125,23 @@ class DriverTemporalAnalyzer:
         config: BaselineConfig,
         ear_threshold: float | None = None,
         neutral_head_pose: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        hybrid_fusion: HybridEyeStateFusion | None = None,
+        hybrid_use_ear_blink: bool = True,
     ) -> None:
         self.config = config
         self.ear_threshold = (
             float(ear_threshold) if ear_threshold is not None else float(config.ear_threshold_default)
         )
         self.neutral_pitch, self.neutral_yaw, self.neutral_roll = neutral_head_pose
+        self._hybrid_fusion: HybridEyeStateFusion = (
+            hybrid_fusion if hybrid_fusion is not None else HybridEyeStateFusion(HybridFusionConfig())
+        )
+        self._hybrid_use_ear_blink: bool = bool(hybrid_use_ear_blink)
 
         self._last_timestamp_sec: float | None = None
         self._last_eye_state: str = "UNKNOWN"
+        self._last_ear_eye_state: str = "UNKNOWN"
+        self._ear_observed_closed_sec: float = 0.0
         self._observed_closed_sec: float = 0.0
         self._closure_evidence_sec: float = 0.0
         self._stable_open_sec: float = 0.0
@@ -139,6 +158,8 @@ class DriverTemporalAnalyzer:
         """Reset active temporal accumulators (and optionally historical counters)."""
         self._last_timestamp_sec = None
         self._last_eye_state = "UNKNOWN"
+        self._last_ear_eye_state = "UNKNOWN"
+        self._ear_observed_closed_sec = 0.0
         self._observed_closed_sec = 0.0
         self._closure_evidence_sec = 0.0
         self._stable_open_sec = 0.0
@@ -147,6 +168,7 @@ class DriverTemporalAnalyzer:
         self._tracking_lost_sec = 0.0
         self._unknown_eye_sec = 0.0
         self._black_frame_sec = 0.0
+        self._hybrid_fusion.reset()
         if clear_history:
             self._blink_count = 0
             self._episode_count = 0
@@ -186,7 +208,7 @@ class DriverTemporalAnalyzer:
         close_thresh = self.ear_threshold
         open_thresh = self.ear_threshold + self.config.ear_hysteresis_margin
 
-        if self._last_eye_state == "CLOSED":
+        if self._last_ear_eye_state == "CLOSED":
             return "OPEN" if ear_avg >= open_thresh else "CLOSED"
         return "CLOSED" if ear_avg < close_thresh else "OPEN"
 
@@ -220,20 +242,23 @@ class DriverTemporalAnalyzer:
                 ear_avg = float(sum(valid_ears) / len(valid_ears))
 
         eye_alert_level = 0
-        mode = obs.active_mode if obs.active_mode in ("ear", "svm") else "ear"
+        mode = obs.active_mode if obs.active_mode in ("ear", "svm", "hybrid") else "ear"
         ear_eye_state = (
             self._classify_eye_ear(ear_avg)
             if (obs.has_face and not obs.is_black_frame and ear_avg is not None)
             else "UNKNOWN"
         )
+        hybrid_reason = ""
+        hybrid_ear_zone = ""
+        hybrid_disagreement = False
 
-        # In EAR mode, missing face/black frame/invalid EAR is TRACKING_LOST.
+        # In EAR/hybrid modes, missing face/black frame/invalid EAR is TRACKING_LOST.
         # In SVM mode, missing face or black frame is TRACKING_LOST; invalid ROI with a tracked
         # face keeps TRACKING_OK with eye_state=UNKNOWN (never silently falls back to EAR).
         tracking_lost = (
             (not obs.has_face)
             or obs.is_black_frame
-            or (mode == "ear" and ear_avg is None)
+            or (mode in ("ear", "hybrid") and ear_avg is None)
         )
 
         if tracking_lost:
@@ -253,6 +278,7 @@ class DriverTemporalAnalyzer:
             # UNKNOWN is NEVER treated as OPEN recovery or CLOSED closure (R03)
             self._stable_open_sec = 0.0
             self._observed_closed_sec = 0.0
+            self._ear_observed_closed_sec = 0.0
             if self._tracking_lost_sec > self.config.tracking_lost_grace_sec:
                 self._closure_evidence_sec = max(
                     0.0,
@@ -262,6 +288,8 @@ class DriverTemporalAnalyzer:
                     self._in_alert_episode = False
             self._head_deviation_sec = max(0.0, self._head_deviation_sec - dt)
             self._last_eye_state = "UNKNOWN"
+            self._last_ear_eye_state = "UNKNOWN"
+            self._hybrid_fusion.reset()
             drowsiness_state = "NORMAL"
             eye_alert_level = 0
         else:
@@ -270,8 +298,45 @@ class DriverTemporalAnalyzer:
             if mode == "svm":
                 ext_state = obs.external_eye_state
                 eye_state = ext_state if ext_state in ("OPEN", "CLOSED", "UNKNOWN") else "UNKNOWN"
+            elif mode == "hybrid":
+                svm_lbl = obs.svm_agg_label or (obs.external_eye_state or "UNKNOWN")
+                svm_m = (
+                    obs.svm_agg_margin
+                    if obs.svm_agg_margin is not None
+                    else obs.svm_decision_score
+                )
+                decision = self._hybrid_fusion.fuse_signals(
+                    ear_eye_state=ear_eye_state,
+                    ear_avg=ear_avg,
+                    ear_threshold=self.ear_threshold,
+                    svm_agg_label=svm_lbl,
+                    svm_agg_margin=svm_m,
+                )
+                eye_state = decision.eye_state
+                hybrid_reason = decision.reason_code
+                hybrid_ear_zone = decision.ear_zone
+                hybrid_disagreement = decision.disagreement
             else:
                 eye_state = ear_eye_state
+
+            # Canonical fast-blink tracking via EAR in hybrid mode (when enabled and not in alert episode)
+            ear_blink_triggered = False
+            if mode == "hybrid" and self._hybrid_use_ear_blink:
+                if ear_eye_state == "CLOSED":
+                    self._ear_observed_closed_sec += dt
+                elif ear_eye_state == "OPEN":
+                    if (
+                        not self._in_alert_episode
+                        and self._last_ear_eye_state == "CLOSED"
+                        and self.config.blink_min_duration_sec
+                        <= self._ear_observed_closed_sec
+                        <= self.config.blink_max_duration_sec
+                    ):
+                        self._blink_count += 1
+                        ear_blink_triggered = True
+                    self._ear_observed_closed_sec = 0.0
+                else:
+                    self._ear_observed_closed_sec = 0.0
 
             if eye_state == "UNKNOWN":
                 # R03: UNKNOWN eye state (e.g. invalid ROI or strong eye disagreement)
@@ -288,7 +353,7 @@ class DriverTemporalAnalyzer:
                         self._in_alert_episode = False
                 drowsiness_state = "NORMAL"
                 eye_alert_level = 0
-                event = "eye_state_unknown"
+                event = "blink_detected" if ear_blink_triggered else "eye_state_unknown"
             elif eye_state == "CLOSED":
                 self._unknown_eye_sec = 0.0
                 self._stable_open_sec = 0.0
@@ -332,7 +397,10 @@ class DriverTemporalAnalyzer:
                     else:
                         drowsiness_state = "RECOVERING"
                 else:
-                    if (
+                    if mode == "hybrid" and self._hybrid_use_ear_blink:
+                        if ear_blink_triggered:
+                            event = "blink_detected"
+                    elif (
                         self._last_eye_state == "CLOSED"
                         and self.config.blink_min_duration_sec
                         <= self._observed_closed_sec
@@ -346,6 +414,7 @@ class DriverTemporalAnalyzer:
                     drowsiness_state = "NORMAL"
 
             self._last_eye_state = eye_state
+            self._last_ear_eye_state = ear_eye_state
 
         # --- Branch 3: Relative Head Pose State (R01, R05) ---
         rel_pitch = None if obs.pitch_deg is None else (obs.pitch_deg - self.neutral_pitch)
@@ -423,4 +492,8 @@ class DriverTemporalAnalyzer:
             roi_reason_left=obs.roi_reason_left,
             roi_reason_right=obs.roi_reason_right,
             svm_infer_ms=obs.svm_infer_ms,
+            hybrid_reason=hybrid_reason,
+            hybrid_ear_zone=hybrid_ear_zone,
+            hybrid_disagreement=hybrid_disagreement,
+            ear_open_threshold=self.ear_threshold + self.config.ear_hysteresis_margin,
         )

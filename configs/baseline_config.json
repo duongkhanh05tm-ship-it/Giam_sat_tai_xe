@@ -73,5 +73,10 @@
   "roi_enable_roll_alignment": true,
   "roi_min_size_px": 16,
   "roi_max_oob_ratio": 0.12,
-  "notes": "Experimental configuration for EAR baseline and DMS-ML-03 real-time frozen SVM integration. ROI quality and two-eye aggregation thresholds are experimental."
+  "hybrid_policy": "borderline_margin_aware",
+  "hybrid_deep_ear_ratio": 0.75,
+  "hybrid_svm_open_veto_margin": 0.25,
+  "hybrid_temporal_open_confirm_frames": 3,
+  "hybrid_use_ear_blink": true,
+  "notes": "Experimental configuration for EAR baseline, frozen SVM integration, and DMS-HYBRID-01 Dev-selected borderline margin-aware fusion (H3a). Default detection_mode stays 'ear' pending Project Lead approval."
 }

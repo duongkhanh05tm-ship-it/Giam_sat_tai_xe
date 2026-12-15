@@ -26,6 +26,7 @@ import numpy as np
 from src.alert_system import AlertSystem
 from src.calibration import BaselineCalibrator, CalibrationProfile, CalibrationProgressInfo
 from src.config import BaselineConfig
+from src.eye_fusion import HybridEyeStateFusion, HybridFusionConfig
 from src.eye_roi import DualEyeROIResult, EyeROIConfig, extract_dual_eye_rois
 from src.face_landmarker import MediaPipeFaceLandmarker
 from src.face_metrics import (
@@ -109,6 +110,15 @@ def _make_svm_config(cfg: BaselineConfig) -> SVMEyeClassifierConfig:
     )
 
 
+def _make_hybrid_config(cfg: BaselineConfig) -> HybridFusionConfig:
+    return HybridFusionConfig(
+        policy=cfg.hybrid_policy,
+        deep_ear_ratio=cfg.hybrid_deep_ear_ratio,
+        svm_open_veto_margin=cfg.hybrid_svm_open_veto_margin,
+        temporal_open_confirm_frames=cfg.hybrid_temporal_open_confirm_frames,
+    )
+
+
 def run_baseline_monitor(
     source: str | int = 0,
     config: BaselineConfig | None = None,
@@ -128,9 +138,11 @@ def run_baseline_monitor(
     cfg.validate()
 
     active_mode = (mode if mode is not None else cfg.detection_mode).strip().lower()
-    if active_mode not in ("ear", "svm"):
-        raise ValueError(f"Unsupported mode={active_mode!r}; expected 'ear' or 'svm'.")
-    need_svm = (active_mode == "svm") or bool(compare_mode)
+    if active_mode not in ("ear", "svm", "hybrid"):
+        raise ValueError(
+            f"Unsupported mode={active_mode!r}; expected 'ear', 'svm', or 'hybrid'."
+        )
+    need_svm = (active_mode in ("svm", "hybrid")) or bool(compare_mode)
 
     app_logger = setup_runtime_logger(cfg.log_dir if enable_log else None)
     app_logger.info(
@@ -159,7 +171,13 @@ def run_baseline_monitor(
         )
 
     calibrator = _make_calibrator(cfg) if run_calibration else None
-    analyzer = DriverTemporalAnalyzer(cfg)
+    hybrid_cfg = _make_hybrid_config(cfg)
+    hybrid_fusion = HybridEyeStateFusion(hybrid_cfg) if active_mode == "hybrid" else None
+    analyzer = DriverTemporalAnalyzer(
+        cfg,
+        hybrid_fusion=hybrid_fusion,
+        hybrid_use_ear_blink=cfg.hybrid_use_ear_blink,
+    )
     # Single AlertSystem scheduler controlled strictly by active_mode
     alerter = AlertSystem(
         cooldown_sec=cfg.alert_cooldown_sec,
@@ -208,6 +226,7 @@ def run_baseline_monitor(
             "config_fingerprint": active_svm.config_fingerprint if active_svm is not None else None,
             "roi_config": roi_cfg.to_dict(),
             "svm_config": svm_cfg.to_dict() if active_svm is not None else None,
+            "hybrid_config": hybrid_cfg.to_dict() if active_mode == "hybrid" else None,
         }
 
     try:
@@ -362,9 +381,26 @@ def run_baseline_monitor(
                     if (ear_avg is not None and ear_avg >= analyzer.ear_threshold)
                     else ("CLOSED" if ear_avg is not None else "UNKNOWN")
                 )
-                active_eye_now = (
-                    svm_agg_label if (active_mode == "svm" and svm_agg_label in ("OPEN", "CLOSED", "UNKNOWN")) else ear_eye_now
-                )
+                active_eye_now = ear_eye_now
+                hyb_reason_now = ""
+                hyb_zone_now = ""
+                hyb_disagree_now = False
+                if active_mode == "svm":
+                    active_eye_now = (
+                        svm_agg_label if svm_agg_label in ("OPEN", "CLOSED", "UNKNOWN") else "UNKNOWN"
+                    )
+                elif active_mode == "hybrid" and hybrid_fusion is not None:
+                    dec_now = hybrid_fusion.fuse_signals(
+                        ear_eye_state=ear_eye_now,
+                        ear_avg=ear_avg,
+                        ear_threshold=analyzer.ear_threshold,
+                        svm_agg_label=svm_agg_label,
+                        svm_agg_margin=svm_agg_margin,
+                    )
+                    active_eye_now = dec_now.eye_state
+                    hyb_reason_now = dec_now.reason_code
+                    hyb_zone_now = dec_now.ear_zone
+                    hyb_disagree_now = dec_now.disagreement
                 snapshot = DriverStateSnapshot(
                     timestamp_sec=packet.timestamp_sec,
                     dt_sec=0.0,
@@ -407,6 +443,10 @@ def run_baseline_monitor(
                     roi_reason_left=roi_r_l,
                     roi_reason_right=roi_r_r,
                     svm_infer_ms=svm_infer_ms,
+                    hybrid_reason=hyb_reason_now,
+                    hybrid_ear_zone=hyb_zone_now,
+                    hybrid_disagreement=hyb_disagree_now,
+                    ear_open_threshold=analyzer.ear_threshold + cfg.ear_hysteresis_margin,
                 )
                 alerter.clear()
             else:
