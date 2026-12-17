@@ -13,7 +13,7 @@
 - **Bắt buộc** dùng MediaPipe Tasks API (`mediapipe.tasks.python.vision.FaceLandmarker`, `RunningMode.VIDEO`); `mp.solutions` không tồn tại trong `mediapipe==1.3.0`.
 - Giữ nguyên bản clone trong `_references/` (không chỉnh sửa, không commit).
 - Không sửa/ghi đè `docs/research/REPOSITORY_REVIEW.md`.
-- Không commit `.venv/`, `_references/`, `models/*.task`, `datasets/`, `logs/`, video/ảnh cá nhân.
+- Không commit `.venv/`, `_references/`, `datasets/`, `logs/`, video/ảnh cá nhân. Ngoại lệ do Owner duyệt (17/12/2026): commit đúng hai mô hình chạy `models/face_landmarker.task` (Apache-2.0) và `models/eye_state_svm.joblib` để bản clone chạy được ngay; mọi `.task`/`.joblib` khác vẫn bị bỏ qua.
 
 ## Quy tắc kiến trúc bắt buộc (R01–R08)
 

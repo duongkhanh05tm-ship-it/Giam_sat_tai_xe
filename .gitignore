@@ -38,6 +38,9 @@ data/manifests/*.csv
 models/*.task
 models/*.joblib
 models/*.pkl
+# Owner decision 2026-12-17: ship the two frozen runtime models so a fresh clone runs fully
+!models/face_landmarker.task
+!models/eye_state_svm.joblib
 artifacts/ml/cache/
 results/
 logs/
