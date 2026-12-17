@@ -13,9 +13,21 @@ set "VENV_PY=.venv\Scripts\python.exe"
 set "REQ_FILE=requirements.txt"
 
 if exist "%VENV_PY%" (
-    echo [OK] Phát hiện môi trường ảo đã tồn tại: "%VENV_PY%"
-    echo      Giữ nguyên .venv hiện tại — không xóa, không ghi đè.
-    goto :CHECK_VENV_PY
+    "%VENV_PY%" -c "import sys" >nul 2>&1
+    if not errorlevel 1 (
+        echo [OK] Phát hiện môi trường ảo đã tồn tại: "%VENV_PY%"
+        echo      Giữ nguyên .venv hiện tại — không xóa, không ghi đè.
+        goto :CHECK_VENV_PY
+    )
+    echo [CẢNH BÁO] .venv hiện có không chạy được trên máy này.
+    echo            Thường gặp khi thư mục dự án được chép từ máy khác.
+    echo            Đang xóa .venv hỏng để tạo lại môi trường mới...
+    rmdir /s /q ".venv"
+    if exist ".venv" (
+        echo [LỖI] Không xóa được thư mục .venv. Hãy đóng các cửa sổ đang dùng thư mục dự án,
+        echo       xóa thủ công thư mục .venv rồi chạy lại setup.bat.
+        goto :FAIL
+    )
 )
 
 echo [1/4] Đang tìm Python tương thích [Python 3.10 - 3.12]...

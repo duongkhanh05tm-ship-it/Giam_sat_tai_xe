@@ -25,6 +25,17 @@ if not exist "src\ui\app.py" (
     exit /b 1
 )
 
+"%VENV_PY%" -c "import sys" >nul 2>&1
+if errorlevel 1 (
+    echo ============================================================
+    echo   [LỖI] Môi trường ảo .venv không chạy được trên máy này.
+    echo   Thường gặp khi thư mục dự án được chép từ máy khác.
+    echo   Hãy chạy setup.bat: script sẽ tự xóa .venv hỏng và tạo lại.
+    echo ============================================================
+    if not defined DMS_NO_PAUSE pause
+    exit /b 1
+)
+
 "%VENV_PY%" -c "import PySide6" >nul 2>&1
 if errorlevel 1 (
     echo ============================================================
