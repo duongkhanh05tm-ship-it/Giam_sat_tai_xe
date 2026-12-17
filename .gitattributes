@@ -1,0 +1,4 @@
+# Windows batch files must keep CRLF in every download (clone, ZIP, any core.autocrlf).
+# cmd.exe mis-parses LF-only .bat files (goto/labels, UTF-8 text).
+*.bat -text
+*.cmd -text
