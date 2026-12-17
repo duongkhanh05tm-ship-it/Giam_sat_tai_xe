@@ -50,3 +50,6 @@ screenshots/
 # OS files
 Thumbs.db
 .DS_Store
+
+# report_extra: third-party image derivatives (NITYMED CC BY-ND, MRL unclear license) - do not commit
+report_extra/*.png

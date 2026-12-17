@@ -1,0 +1,52 @@
+{
+  "head_commit": "34eed0a4ba0c75be838384d6decb1a9ecc8cba1c",
+  "model_sha256": "db0c26d84066fb596d2fc1bd28a849b31c27937d29279ab20f3a3650d5b136b5",
+  "cache_check": {
+    "cache_dir": "artifacts/ml/cache/test_93ae8723cf3271e5bed4",
+    "fingerprint_match": true,
+    "labels_equal": true,
+    "max_abs_feature_diff": 0.0
+  },
+  "checks": {
+    "auc_recomputed": 0.933435,
+    "auc_expected": 0.933435,
+    "cm_recomputed": {
+      "TN": 5663,
+      "FP": 561,
+      "FN": 1335,
+      "TP": 5108
+    },
+    "cm_expected": {
+      "TN": 5663,
+      "FP": 561,
+      "FN": 1335,
+      "TP": 5108
+    },
+    "threshold": 0.0,
+    "passed": true
+  },
+  "groups": {
+    "all": {
+      "n": 12667,
+      "n_closed": 6443,
+      "n_open": 6224,
+      "auc": 0.933435,
+      "roc_points": 2572
+    },
+    "glasses_0": {
+      "n": 9229,
+      "n_closed": 3449,
+      "n_open": 5780,
+      "auc": 0.974549,
+      "roc_points": 1070
+    },
+    "glasses_1": {
+      "n": 3438,
+      "n_closed": 2994,
+      "n_open": 444,
+      "auc": 0.867631,
+      "roc_points": 589
+    }
+  },
+  "label": "DERIVED (re-inference with frozen model; verified against MEASURED aggregates)"
+}

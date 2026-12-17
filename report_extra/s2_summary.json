@@ -1,0 +1,34 @@
+{
+  "head_commit": "34eed0a4ba0c75be838384d6decb1a9ecc8cba1c",
+  "winner": "C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01",
+  "best_val_macro_f1": 0.910621,
+  "near_best_within_0.001": [
+    "C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01"
+  ],
+  "runner_up": "B4_size48_ppc8_o8_raw01",
+  "runner_up_gap": 0.001501,
+  "rationale_recomputed": "Selected C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01 with highest Validation Macro F1 = 0.910621 (CLOSED Recall=0.8922, CLOSED Precision=0.9296, Balanced Acc=0.9110, dim=800, converged=True).",
+  "rationale_stored": "Selected C1s_B4_size48_ppc8_o8_raw01_scaler_C0p01 with highest Validation Macro F1 = 0.910621 (CLOSED Recall=0.8922, CLOSED Precision=0.9296, Balanced Acc=0.9110, dim=800, converged=True).",
+  "n_converged": 17,
+  "threshold_analysis": {
+    "default_threshold_0_0": {
+      "threshold": 0.0,
+      "macro_f1": 0.910621,
+      "closed_recall": 0.892248,
+      "closed_precision": 0.929575,
+      "balanced_accuracy": 0.910985
+    },
+    "best_validation_sweep": {
+      "threshold": -0.1,
+      "macro_f1": 0.911233,
+      "closed_recall": 0.908837,
+      "closed_precision": 0.916367,
+      "balanced_accuracy": 0.911301,
+      "macro_f1_gain_over_zero": 0.000612
+    },
+    "min_gain_required": 0.003,
+    "adopted_tuned_threshold": false,
+    "selected_threshold": 0.0,
+    "rationale": "Kept default 0.0 margin threshold (best Val sweep threshold -0.1 gained only +0.000612 < 0.003, preferring simpler untuned decision boundary)."
+  }
+}

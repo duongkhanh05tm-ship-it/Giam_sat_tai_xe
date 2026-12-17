@@ -1,0 +1,13 @@
+kind,stratum,split,original_filename,image_id,subject_id,gt_label,gt_label_code,glasses,reflection,illumination,sensor_id,m,pred,correct
+train_sample,OPEN / glasses=0,train,s0037_07414_1_0_1_0_0_01.png,s0037_07414,s0037,OPEN,0,0,0,0,01,-2.1199,OPEN,yes
+train_sample,OPEN / glasses=0,train,s0032_03506_0_0_1_0_0_02.png,s0032_03506,s0032,OPEN,0,0,0,0,02,-2.3850,OPEN,yes
+train_sample,OPEN / glasses=1,train,s0036_05001_1_1_1_2_0_01.png,s0036_05001,s0036,OPEN,0,1,2,0,01,-0.8219,OPEN,yes
+train_sample,OPEN / glasses=1,train,s0037_09393_1_1_1_0_0_01.png,s0037_09393,s0037,OPEN,0,1,0,0,01,-2.0246,OPEN,yes
+train_sample,CLOSED / glasses=0,train,s0016_01081_1_0_0_0_1_01.png,s0016_01081,s0016,CLOSED,1,0,0,1,01,1.0931,CLOSED,yes
+train_sample,CLOSED / glasses=0,train,s0011_00310_0_0_0_0_0_01.png,s0011_00310,s0011,CLOSED,1,0,0,0,01,1.2241,CLOSED,yes
+train_sample,CLOSED / glasses=1,train,s0037_03419_1_1_0_0_0_01.png,s0037_03419,s0037,CLOSED,1,1,0,0,01,1.8485,CLOSED,yes
+train_sample,CLOSED / glasses=1,train,s0001_01427_0_1_0_2_0_01.png,s0001_01427,s0001,CLOSED,1,1,2,0,01,2.3847,CLOSED,yes
+val_error,"FN: CLOSED predicted OPEN, glasses=1",val,s0006_00308_0_1_0_1_0_01.png,s0006_00308,s0006,CLOSED,1,1,1,0,01,-0.2345,OPEN,no
+val_error,"FN: CLOSED predicted OPEN, glasses=1",val,s0008_00793_0_1_0_0_0_01.png,s0008_00793,s0008,CLOSED,1,1,0,0,01,-0.0123,OPEN,no
+val_error,FP: OPEN predicted CLOSED,val,s0015_00999_0_0_1_0_1_01.png,s0015_00999,s0015,OPEN,0,0,0,1,01,0.5395,CLOSED,no
+val_error,FP: OPEN predicted CLOSED,val,s0028_00687_0_1_1_0_0_01.png,s0028_00687,s0028,OPEN,0,1,0,0,01,0.0817,CLOSED,no

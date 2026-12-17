@@ -1,0 +1,6 @@
+subject_id,n_images,n_open,n_closed,closed_ratio_DERIVED,n_glasses_images_DERIVED,glasses_ratio_DERIVED,accuracy,balanced_accuracy,macro_f1,closed_recall,closed_precision,closed_fpr,roc_auc,TN,FP,FN,TP,source,source_commit
+s0012,8726,4229,4497,0.515356,2942,0.337153,0.831996,0.835065,0.831065,0.735157,0.923206,0.065027,0.936566,3954,275,1191,3306,artifacts/ml/test_metrics.json -> test_per_subject.<sid>,0cdcc50
+s0017,1648,329,1319,0.800364,0,0.000000,0.987257,0.987477,0.980352,0.987111,0.996937,0.012158,0.999535,325,4,17,1302,artifacts/ml/test_metrics.json -> test_per_subject.<sid>,0cdcc50
+s0022,382,256,126,0.329843,167,0.437173,0.691099,0.686911,0.671189,0.674603,0.524691,0.300781,0.753782,179,77,41,85,artifacts/ml/test_metrics.json -> test_per_subject.<sid>,0cdcc50
+s0026,1246,837,409,0.328250,0,0.000000,0.842697,0.854785,0.831439,0.889976,0.706796,0.180406,0.927687,686,151,45,364,artifacts/ml/test_metrics.json -> test_per_subject.<sid>,0cdcc50
+s0027,665,573,92,0.138346,329,0.494737,0.857143,0.730053,0.716959,0.554348,0.485714,0.094241,0.823886,519,54,41,51,artifacts/ml/test_metrics.json -> test_per_subject.<sid>,0cdcc50

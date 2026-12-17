@@ -1,0 +1,14 @@
+threshold,val_macro_f1,val_closed_recall,val_closed_precision,val_balanced_accuracy,selected_threshold,best_in_sweep,dataset,source,source_commit
+-0.6,0.873933,0.966512,0.820911,0.873649,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+-0.5,0.887846,0.958915,0.844023,0.887339,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+-0.4,0.89708,0.948992,0.863572,0.896563,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+-0.3,0.904116,0.93845,0.88159,0.903703,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+-0.2,0.910518,0.926512,0.90095,0.910306,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+-0.1,0.911233,0.908837,0.916367,0.911301,False,True,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.0,0.910621,0.892248,0.929575,0.910985,True,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.1,0.905534,0.871008,0.939308,0.906249,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.2,0.89596,0.845581,0.944743,0.897081,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.3,0.884281,0.814574,0.952157,0.88601,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.4,0.867966,0.777209,0.957227,0.870552,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.5,0.847794,0.733178,0.962352,0.851679,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
+0.6,0.825678,0.689302,0.963798,0.831192,False,False,"MRL Validation (8 subjects, 12654 images)",artifacts/ml/validation_metrics.json -> threshold_analysis.sweep_sample,0cdcc50
